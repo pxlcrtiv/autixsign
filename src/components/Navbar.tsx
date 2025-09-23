@@ -36,7 +36,7 @@ const Navbar = () => {
 
         <div className="flex items-center space-x-4">
           <Button variant="ghost" asChild>
-            <Link to="/login">Sign In</Link>
+            <Link to="/auth">Sign In</Link>
           </Button>
           <Button className="bg-gradient-primary hover:opacity-90 transition-smooth shadow-elegant" asChild>
             <Link to="/dashboard">Get Started</Link>
