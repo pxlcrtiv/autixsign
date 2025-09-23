@@ -14,15 +14,24 @@ const Navbar = () => {
         </Link>
         
         <div className="hidden md:flex items-center space-x-8">
-          <Link to="/features" className="text-muted-foreground hover:text-foreground transition-smooth">
+          <button 
+            onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })}
+            className="text-muted-foreground hover:text-foreground transition-smooth"
+          >
             Features
-          </Link>
-          <Link to="/pricing" className="text-muted-foreground hover:text-foreground transition-smooth">
+          </button>
+          <button 
+            onClick={() => document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' })}
+            className="text-muted-foreground hover:text-foreground transition-smooth"
+          >
             Pricing
-          </Link>
-          <Link to="/contact" className="text-muted-foreground hover:text-foreground transition-smooth">
+          </button>
+          <button 
+            onClick={() => document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' })}
+            className="text-muted-foreground hover:text-foreground transition-smooth"
+          >
             Contact
-          </Link>
+          </button>
         </div>
 
         <div className="flex items-center space-x-4">

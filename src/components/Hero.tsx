@@ -5,7 +5,7 @@ import heroImage from "@/assets/hero-autosign.jpg";
 
 const Hero = () => {
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden">
+    <section id="home" className="relative min-h-screen flex items-center justify-center overflow-hidden">
       {/* Background */}
       <div 
         className="absolute inset-0 bg-gradient-hero opacity-10"
@@ -41,6 +41,7 @@ const Hero = () => {
               size="lg" 
               variant="outline" 
               className="text-lg px-8 py-4 border-primary/20 hover:bg-primary/10 transition-smooth"
+              onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })}
             >
               Watch Demo
             </Button>
