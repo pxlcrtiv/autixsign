@@ -8,103 +8,96 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    --background: 255 255 255;
-    --foreground: 222 84% 5%;
+    --background: 250 252 255;
+    --foreground: 210 25% 15%;
 
     --card: 255 255 255;
-    --card-foreground: 222 84% 5%;
+    --card-foreground: 210 25% 15%;
 
     --popover: 255 255 255;
-    --popover-foreground: 222 84% 5%;
+    --popover-foreground: 210 25% 15%;
 
-    --primary: 224 76% 48%;
+    --primary: 210 100% 60%;
     --primary-foreground: 255 255 255;
-    --primary-glow: 233 84% 68%;
+    --primary-glow: 210 100% 85%;
 
-    --secondary: 248 250 252;
-    --secondary-foreground: 222 84% 5%;
+    --secondary: 210 20% 96%;
+    --secondary-foreground: 210 25% 25%;
 
-    --muted: 248 250 252;
-    --muted-foreground: 222 13% 45%;
+    --muted: 210 15% 95%;
+    --muted-foreground: 210 15% 50%;
 
-    --accent: 267 84% 81%;
-    --accent-foreground: 255 255 255;
+    --accent: 210 100% 90%;
+    --accent-foreground: 210 100% 25%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 255 255 255;
 
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 224 76% 48%;
+    --border: 210 20% 90%;
+    --input: 210 20% 94%;
+    --ring: 210 100% 60%;
 
-    /* Professional gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(224 76% 48%), hsl(233 84% 68%));
-    --gradient-hero: linear-gradient(135deg, hsl(224 76% 48%) 0%, hsl(267 84% 81%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(255 255 255) 0%, hsl(248 250 252) 100%);
+    /* Minimalist blue gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(210 100% 60%), hsl(210 100% 85%));
+    --gradient-hero: linear-gradient(135deg, hsl(210 100% 60%) 0%, hsl(210 100% 90%) 100%);
+    --gradient-card: linear-gradient(180deg, hsl(255 255 255) 0%, hsl(210 20% 98%) 100%);
     
-    /* Professional shadows */
-    --shadow-elegant: 0 10px 30px -10px hsl(224 76% 48% / 0.2);
-    --shadow-glow: 0 0 40px hsl(233 84% 68% / 0.3);
-    --shadow-card: 0 4px 20px -4px hsl(222 84% 5% / 0.1);
+    /* Minimalist blue shadows */
+    --shadow-elegant: 0 10px 30px -10px hsl(210 100% 60% / 0.15);
+    --shadow-glow: 0 0 40px hsl(210 100% 85% / 0.25);
+    --shadow-card: 0 4px 20px -4px hsl(210 25% 15% / 0.08);
 
     /* Animations */
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
     --radius: 0.5rem;
 
-    --sidebar-background: 0 0% 98%;
-
-    --sidebar-foreground: 240 5.3% 26.1%;
-
-    --sidebar-primary: 240 5.9% 10%;
-
-    --sidebar-primary-foreground: 0 0% 98%;
-
-    --sidebar-accent: 240 4.8% 95.9%;
-
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 210 20% 97%;
+    --sidebar-foreground: 210 25% 25%;
+    --sidebar-primary: 210 100% 60%;
+    --sidebar-primary-foreground: 255 255 255;
+    --sidebar-accent: 210 20% 93%;
+    --sidebar-accent-foreground: 210 25% 25%;
+    --sidebar-border: 210 20% 90%;
+    --sidebar-ring: 210 100% 60%;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
+    --background: 210 25% 8%;
+    --foreground: 210 20% 92%;
 
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
+    --card: 210 25% 10%;
+    --card-foreground: 210 20% 92%;
 
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
+    --popover: 210 25% 10%;
+    --popover-foreground: 210 20% 92%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
+    --primary: 210 100% 70%;
+    --primary-foreground: 210 25% 8%;
 
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 210 20% 15%;
+    --secondary-foreground: 210 20% 85%;
 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 210 20% 15%;
+    --muted-foreground: 210 15% 65%;
 
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
+    --accent: 210 100% 20%;
+    --accent-foreground: 210 20% 92%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 50%;
+    --destructive-foreground: 210 20% 92%;
 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --border: 210 20% 20%;
+    --input: 210 20% 18%;
+    --ring: 210 100% 70%;
+    --sidebar-background: 210 25% 8%;
+    --sidebar-foreground: 210 20% 85%;
+    --sidebar-primary: 210 100% 70%;
+    --sidebar-primary-foreground: 210 25% 8%;
+    --sidebar-accent: 210 20% 15%;
+    --sidebar-accent-foreground: 210 20% 85%;
+    --sidebar-border: 210 20% 20%;
+    --sidebar-ring: 210 100% 70%;
   }
 }
 
