@@ -102,7 +102,7 @@ const Pricing = () => {
                   <span className="text-muted-foreground ml-2">{plan.period}</span>
                 </div>
                 {plan.savings && (
-                  <div className="inline-block bg-green-100 text-green-700 text-sm px-3 py-1 rounded-full mt-2">
+                  <div className="inline-block bg-primary/10 text-primary text-sm px-3 py-1 rounded-full mt-2">
                     {plan.savings}
                   </div>
                 )}
@@ -115,7 +115,7 @@ const Pricing = () => {
                 <ul className="space-y-3 mb-8">
                   {plan.features.map((feature, featureIndex) => (
                     <li key={featureIndex} className="flex items-center space-x-3">
-                      <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
+                      <Check className="w-5 h-5 text-primary flex-shrink-0" />
                       <span className="text-muted-foreground">{feature}</span>
                     </li>
                   ))}

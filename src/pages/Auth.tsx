@@ -187,9 +187,9 @@ const Auth = () => {
             )}
 
             {success && (
-              <Alert className="mt-4 border-green-200 bg-green-50">
-                <CheckCircle className="h-4 w-4 text-green-600" />
-                <AlertDescription className="text-green-800">
+              <Alert className="mt-4 border-primary/20 bg-primary/5">
+                <CheckCircle className="h-4 w-4 text-primary" />
+                <AlertDescription className="text-primary">
                   {success}
                 </AlertDescription>
               </Alert>
