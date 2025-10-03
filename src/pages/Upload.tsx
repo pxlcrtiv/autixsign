@@ -8,78 +8,126 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
-import { FileText, Upload as UploadIcon, CheckCircle, AlertCircle, PenTool, ArrowLeft } from "lucide-react";
+import { FileText, Upload as UploadIcon, CheckCircle, AlertCircle, PenTool, ArrowLeft, X, Eye } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+
+interface FileWithPreview {
+  file: File;
+  preview?: string;
+  title: string;
+  description: string;
+}
 
 const Upload = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [files, setFiles] = useState<FileWithPreview[]>([]);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFile = e.target.files?.[0];
-    if (selectedFile) {
-      // Check file type
-      const allowedTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-      if (!allowedTypes.includes(selectedFile.type)) {
-        setError('Please select a PDF or Word document');
-        return;
+    const selectedFiles = Array.from(e.target.files || []);
+    const allowedTypes = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+    const maxSize = 50 * 1024 * 1024; // 50MB
+    
+    const validFiles: FileWithPreview[] = [];
+    
+    for (const file of selectedFiles) {
+      if (!allowedTypes.includes(file.type)) {
+        setError(`${file.name}: Please select a PDF or Word document`);
+        continue;
       }
       
-      // Check file size (10MB limit)
-      if (selectedFile.size > 10 * 1024 * 1024) {
-        setError('File size must be less than 10MB');
-        return;
+      if (file.size > maxSize) {
+        setError(`${file.name}: File size must be less than 50MB`);
+        continue;
       }
       
-      setFile(selectedFile);
-      setTitle(selectedFile.name.replace(/\.[^/.]+$/, "")); // Remove extension
+      const fileWithPreview: FileWithPreview = {
+        file,
+        title: file.name.replace(/\.[^/.]+$/, ""),
+        description: '',
+      };
+      
+      // Generate preview for PDF files
+      if (file.type === 'application/pdf') {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const result = e.target?.result;
+          if (typeof result === 'string') {
+            fileWithPreview.preview = result;
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+      
+      validFiles.push(fileWithPreview);
+    }
+    
+    if (validFiles.length > 0) {
+      setFiles(prev => [...prev, ...validFiles]);
       setError(null);
     }
   };
 
+  const removeFile = (index: number) => {
+    setFiles(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const updateFileMetadata = (index: number, field: 'title' | 'description', value: string) => {
+    setFiles(prev => prev.map((f, i) => 
+      i === index ? { ...f, [field]: value } : f
+    ));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !user) return;
+    if (files.length === 0 || !user) return;
 
     setUploading(true);
     setError(null);
     setUploadProgress(0);
 
     try {
-      // Simulate upload progress
-      const progressInterval = setInterval(() => {
-        setUploadProgress(prev => Math.min(prev + 10, 90));
-      }, 200);
+      const totalFiles = files.length;
+      let completedFiles = 0;
 
-      // For now, we'll store the document info without actual file storage
-      // In production, you'd upload to Supabase Storage first
-      const { data, error: dbError } = await supabase
-        .from('documents')
-        .insert([
-          {
-            user_id: user.id,
-            title: title || file.name,
-            file_name: file.name,
-            file_path: `/documents/${user.id}/${file.name}`, // Placeholder path
-            file_size: file.size,
-            status: 'draft'
-          }
-        ])
-        .select()
-        .single();
+      for (const fileData of files) {
+        // Upload file to Supabase Storage
+        const fileName = `${user.id}/${Date.now()}-${fileData.file.name}`;
+        const { data: uploadData, error: uploadError } = await supabase.storage
+          .from('documents')
+          .upload(fileName, fileData.file);
 
-      clearInterval(progressInterval);
-      setUploadProgress(100);
+        if (uploadError) {
+          throw uploadError;
+        }
 
-      if (dbError) {
-        throw dbError;
+        // Get public URL (even though bucket is private, we store the path)
+        const filePath = uploadData.path;
+
+        // Insert document metadata into database
+        const { error: dbError } = await supabase
+          .from('documents')
+          .insert([
+            {
+              user_id: user.id,
+              title: fileData.title || fileData.file.name,
+              file_name: fileData.file.name,
+              file_path: filePath,
+              file_size: fileData.file.size,
+              status: 'draft'
+            }
+          ]);
+
+        if (dbError) {
+          throw dbError;
+        }
+
+        completedFiles++;
+        setUploadProgress((completedFiles / totalFiles) * 100);
       }
 
       setSuccess(true);
@@ -88,16 +136,14 @@ const Upload = () => {
       }, 2000);
 
     } catch (err: any) {
-      setError(err.message || 'Failed to upload document');
+      setError(err.message || 'Failed to upload documents');
     } finally {
       setUploading(false);
     }
   };
 
   const resetForm = () => {
-    setFile(null);
-    setTitle('');
-    setDescription('');
+    setFiles([]);
     setError(null);
     setSuccess(false);
     setUploadProgress(0);
@@ -124,7 +170,7 @@ const Upload = () => {
             </div>
             <h1 className="text-2xl font-bold text-foreground mb-2">Upload Successful!</h1>
             <p className="text-muted-foreground mb-6">
-              Your document has been uploaded successfully. You'll be redirected to your dashboard shortly.
+              Your {files.length > 1 ? 'documents have' : 'document has'} been uploaded successfully. You'll be redirected to your dashboard shortly.
             </p>
             <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
               <Link to="/dashboard">Go to Dashboard</Link>
@@ -175,82 +221,104 @@ const Upload = () => {
               <form onSubmit={handleSubmit} className="space-y-6">
                 {/* File Upload */}
                 <div className="space-y-2">
-                  <Label htmlFor="file">Document File</Label>
-                  {!file ? (
-                    <div className="border-2 border-dashed border-border rounded-lg p-8 text-center">
-                      <UploadIcon className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-                      <div className="space-y-2">
-                        <p className="text-sm text-muted-foreground">
-                          Drag and drop your file here, or click to browse
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          Supports PDF, DOC, DOCX files up to 10MB
-                        </p>
-                      </div>
-                      <Input
-                        id="file"
-                        type="file"
-                        onChange={handleFileChange}
-                        accept=".pdf,.doc,.docx"
-                        className="sr-only"
-                        disabled={uploading}
-                      />
-                      <Label
-                        htmlFor="file"
-                        className="inline-flex items-center justify-center px-4 py-2 bg-primary text-primary-foreground rounded-md cursor-pointer hover:bg-primary/90 transition-smooth mt-4"
-                      >
-                        Choose File
-                      </Label>
+                  <Label htmlFor="file">Document Files</Label>
+                  <div className="border-2 border-dashed border-border rounded-lg p-8 text-center">
+                    <UploadIcon className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                    <div className="space-y-2">
+                      <p className="text-sm text-muted-foreground">
+                        Drag and drop your files here, or click to browse
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Supports PDF, DOC, DOCX files up to 50MB each
+                      </p>
                     </div>
-                  ) : (
-                    <div className="flex items-center justify-between p-4 border border-border rounded-lg">
-                      <div className="flex items-center space-x-3">
-                        <FileText className="w-8 h-8 text-primary" />
-                        <div>
-                          <p className="font-medium text-foreground">{file.name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            {(file.size / 1024 / 1024).toFixed(2)} MB
-                          </p>
+                    <Input
+                      id="file"
+                      type="file"
+                      onChange={handleFileChange}
+                      accept=".pdf,.doc,.docx"
+                      className="sr-only"
+                      disabled={uploading}
+                      multiple
+                    />
+                    <Label
+                      htmlFor="file"
+                      className="inline-flex items-center justify-center px-4 py-2 bg-primary text-primary-foreground rounded-md cursor-pointer hover:bg-primary/90 transition-smooth mt-4"
+                    >
+                      Choose Files
+                    </Label>
+                  </div>
+                </div>
+
+                {/* File List with Metadata */}
+                {files.length > 0 && (
+                  <div className="space-y-4">
+                    <Label>Selected Files ({files.length})</Label>
+                    {files.map((fileData, index) => (
+                      <Card key={index} className="p-4">
+                        <div className="space-y-4">
+                          <div className="flex items-start justify-between">
+                            <div className="flex items-center space-x-3 flex-1">
+                              <FileText className="w-8 h-8 text-primary flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="font-medium text-foreground truncate">{fileData.file.name}</p>
+                                <p className="text-sm text-muted-foreground">
+                                  {(fileData.file.size / 1024 / 1024).toFixed(2)} MB
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex space-x-2">
+                              {fileData.preview && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => window.open(fileData.preview, '_blank')}
+                                  disabled={uploading}
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => removeFile(index)}
+                                disabled={uploading}
+                              >
+                                <X className="w-4 h-4" />
+                              </Button>
+                            </div>
+                          </div>
+                          
+                          <div className="space-y-3">
+                            <div>
+                              <Label htmlFor={`title-${index}`}>Title</Label>
+                              <Input
+                                id={`title-${index}`}
+                                value={fileData.title}
+                                onChange={(e) => updateFileMetadata(index, 'title', e.target.value)}
+                                placeholder="Enter document title"
+                                disabled={uploading}
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor={`description-${index}`}>Description (Optional)</Label>
+                              <Textarea
+                                id={`description-${index}`}
+                                value={fileData.description}
+                                onChange={(e) => updateFileMetadata(index, 'description', e.target.value)}
+                                placeholder="Add a description"
+                                rows={2}
+                                disabled={uploading}
+                              />
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={resetForm}
-                        disabled={uploading}
-                      >
-                        Change
-                      </Button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Title */}
-                <div className="space-y-2">
-                  <Label htmlFor="title">Document Title</Label>
-                  <Input
-                    id="title"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Enter document title"
-                    required
-                    disabled={uploading}
-                  />
-                </div>
-
-                {/* Description */}
-                <div className="space-y-2">
-                  <Label htmlFor="description">Description (Optional)</Label>
-                  <Textarea
-                    id="description"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Add a description for this document"
-                    rows={3}
-                    disabled={uploading}
-                  />
-                </div>
+                      </Card>
+                    ))}
+                  </div>
+                )}
 
                 {/* Upload Progress */}
                 {uploading && (
@@ -286,9 +354,9 @@ const Upload = () => {
                   <Button
                     type="submit"
                     className="bg-gradient-primary hover:opacity-90 transition-smooth"
-                    disabled={!file || uploading}
+                    disabled={files.length === 0 || uploading}
                   >
-                    {uploading ? 'Uploading...' : 'Upload Document'}
+                    {uploading ? 'Uploading...' : `Upload ${files.length} ${files.length === 1 ? 'Document' : 'Documents'}`}
                   </Button>
                 </div>
               </form>
