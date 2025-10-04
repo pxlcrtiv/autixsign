@@ -6,8 +6,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
-import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useToast } from "@/hooks/use-toast";
 
 interface UserProfile {
   id: string;
@@ -23,6 +27,7 @@ interface Document {
   id: string;
   title: string;
   file_name: string;
+  file_path: string;
   status: string;
   created_at: string;
   updated_at: string;
@@ -30,9 +35,15 @@ interface Document {
 
 const Dashboard = () => {
   const { user, signOut } = useAuth();
+  const { toast } = useToast();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editForm, setEditForm] = useState({
+    full_name: '',
+    company: ''
+  });
 
   useEffect(() => {
     if (user) {
@@ -58,10 +69,72 @@ const Dashboard = () => {
 
       setProfile(profileData);
       setDocuments(documentsData || []);
+      setEditForm({
+        full_name: profileData?.full_name || '',
+        company: profileData?.company || ''
+      });
     } catch (error) {
       console.error('Error fetching user data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDownloadDocument = async (doc: Document) => {
+    try {
+      const { data, error } = await supabase.storage
+        .from('documents')
+        .download(doc.file_path);
+      
+      if (error) throw error;
+      
+      const url = URL.createObjectURL(data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = doc.file_name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      
+      toast({
+        title: "Download started",
+        description: `Downloading ${doc.file_name}`
+      });
+    } catch (error: any) {
+      toast({
+        title: "Download failed",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleEditProfile = async () => {
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: editForm.full_name,
+          company: editForm.company
+        })
+        .eq('user_id', user?.id);
+
+      if (error) throw error;
+
+      toast({
+        title: "Profile updated",
+        description: "Your profile has been updated successfully"
+      });
+      
+      setEditDialogOpen(false);
+      fetchUserData();
+    } catch (error: any) {
+      toast({
+        title: "Update failed",
+        description: error.message,
+        variant: "destructive"
+      });
     }
   };
 
@@ -80,7 +153,7 @@ const Dashboard = () => {
   };
 
   const getSubscriptionProgress = () => {
-    const maxDocs = profile?.subscription_status === 'free' ? 5 : 
+    const maxDocs = profile?.subscription_status === 'free' ? 2 : 
                    profile?.subscription_status === 'monthly' ? 100 :
                    profile?.subscription_status === 'bimonthly' ? 200 : 1500;
     return (documents.length / maxDocs) * 100;
@@ -112,7 +185,6 @@ const Dashboard = () => {
             </nav>
           </div>
           <div className="flex items-center space-x-4">
-            <span className="text-sm text-muted-foreground">Welcome, {profile?.full_name || user?.email}</span>
             <Button variant="outline" onClick={handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />
               Sign Out
@@ -125,7 +197,7 @@ const Dashboard = () => {
         {/* Welcome Section */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">
-            Welcome back, {profile?.full_name || 'User'}!
+            Welcome back, {profile?.full_name || user?.email?.split('@')[0] || 'User'}!
           </h1>
           <p className="text-muted-foreground">
             Manage your documents and signatures from your personal dashboard.
@@ -196,7 +268,7 @@ const Dashboard = () => {
                   <span className="text-sm font-medium text-foreground">Document Usage</span>
                   <span className="text-sm text-muted-foreground">
                     {documents.length} / {
-                      profile?.subscription_status === 'free' ? 5 : 
+                      profile?.subscription_status === 'free' ? 2 : 
                       profile?.subscription_status === 'monthly' ? 100 :
                       profile?.subscription_status === 'bimonthly' ? 200 : 1500
                     }
@@ -255,7 +327,12 @@ const Dashboard = () => {
                       <Badge variant={getStatusColor(doc.status)}>
                         {doc.status}
                       </Badge>
-                      <Button variant="outline" size="sm">
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => handleDownloadDocument(doc)}
+                      >
+                        <Download className="w-4 h-4 mr-2" />
                         View
                       </Button>
                     </div>
@@ -350,7 +427,7 @@ const Dashboard = () => {
                   </div>
                 </div>
                 <div className="pt-4 border-t border-border">
-                  <Button variant="outline">
+                  <Button variant="outline" onClick={() => setEditDialogOpen(true)}>
                     <Settings className="w-4 h-4 mr-2" />
                     Edit Profile
                   </Button>
@@ -360,6 +437,46 @@ const Dashboard = () => {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Edit Profile Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Profile</DialogTitle>
+            <DialogDescription>
+              Update your profile information
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="full_name">Full Name</Label>
+              <Input
+                id="full_name"
+                value={editForm.full_name}
+                onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+                placeholder="Enter your full name"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="company">Company</Label>
+              <Input
+                id="company"
+                value={editForm.company}
+                onChange={(e) => setEditForm({ ...editForm, company: e.target.value })}
+                placeholder="Enter your company name"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleEditProfile}>
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

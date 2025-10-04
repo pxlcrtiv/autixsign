@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,34 @@ const Upload = () => {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [userDocCount, setUserDocCount] = useState(0);
+  const [userPlan, setUserPlan] = useState<string>('free');
+
+  useEffect(() => {
+    if (user) {
+      checkUserLimits();
+    }
+  }, [user]);
+
+  const checkUserLimits = async () => {
+    try {
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('subscription_status')
+        .eq('user_id', user?.id)
+        .single();
+
+      const { count } = await supabase
+        .from('documents')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user?.id);
+
+      setUserPlan(profile?.subscription_status || 'free');
+      setUserDocCount(count || 0);
+    } catch (error) {
+      console.error('Error checking limits:', error);
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from(e.target.files || []);
@@ -85,6 +113,16 @@ const Upload = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (files.length === 0 || !user) return;
+
+    // Check upload limit for free plan
+    const maxUploads = userPlan === 'free' ? 2 : 
+                      userPlan === 'monthly' ? 100 :
+                      userPlan === 'bimonthly' ? 200 : 1500;
+
+    if (userDocCount + files.length > maxUploads) {
+      setError(`Upload limit exceeded. Free plan allows ${maxUploads} documents. You have ${userDocCount} documents and are trying to upload ${files.length} more.`);
+      return;
+    }
 
     setUploading(true);
     setError(null);
