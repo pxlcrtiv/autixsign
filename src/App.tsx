@@ -10,6 +10,9 @@ import Upload from "./pages/Upload";
 import Auth from "./pages/Auth";
 import AdminDashboard from "./pages/AdminDashboard";
 import NotFound from "./pages/NotFound";
+import SendDocument from "./pages/SendDocument";
+import SigningPage from "./pages/SigningPage";
+import Templates from "./pages/Templates";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 const queryClient = new QueryClient();
@@ -49,6 +52,23 @@ const App = () => (
                 </ProtectedRoute>
               } 
             />
+            <Route 
+              path="/send" 
+              element={
+                <ProtectedRoute>
+                  <SendDocument />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/templates" 
+              element={
+                <ProtectedRoute>
+                  <Templates />
+                </ProtectedRoute>
+              } 
+            />
+            <Route path="/sign/:token" element={<SigningPage />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

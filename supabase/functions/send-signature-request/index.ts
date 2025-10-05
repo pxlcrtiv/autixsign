@@ -1,0 +1,142 @@
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Resend } from "npm:resend@2.0.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseClient = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+      {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      }
+    );
+
+    const authHeader = req.headers.get("Authorization")!;
+    const token = authHeader.replace("Bearer ", "");
+    const { data: { user } } = await supabaseClient.auth.getUser(token);
+
+    if (!user) {
+      throw new Error("Unauthorized");
+    }
+
+    const { documentId, title, message, recipients, expiresAt } = await req.json();
+
+    console.log("Creating signature request for document:", documentId);
+
+    // Create signature request
+    const { data: signatureRequest, error: requestError } = await supabaseClient
+      .from("signature_requests")
+      .insert({
+        document_id: documentId,
+        sender_id: user.id,
+        title,
+        message,
+        status: "sent",
+        expires_at: expiresAt || null,
+      })
+      .select()
+      .single();
+
+    if (requestError) {
+      console.error("Error creating signature request:", requestError);
+      throw requestError;
+    }
+
+    console.log("Signature request created:", signatureRequest.id);
+
+    // Create recipients and send emails
+    const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+    const recipientPromises = recipients.map(async (recipient: any, index: number) => {
+      const token = crypto.randomUUID();
+
+      const { data: recipientData, error: recipientError } = await supabaseClient
+        .from("signature_recipients")
+        .insert({
+          signature_request_id: signatureRequest.id,
+          email: recipient.email,
+          name: recipient.name,
+          role: recipient.role || "signer",
+          order_index: index,
+          status: "sent",
+          token,
+        })
+        .select()
+        .single();
+
+      if (recipientError) {
+        console.error("Error creating recipient:", recipientError);
+        throw recipientError;
+      }
+
+      // Send email
+      const signUrl = `${req.headers.get("origin")}/sign/${token}`;
+      
+      try {
+        await resend.emails.send({
+          from: "AutoSign <onboarding@resend.dev>",
+          to: [recipient.email],
+          subject: `${title} - Signature Request`,
+          html: `
+            <h1>You have a document to sign</h1>
+            <p>Hello ${recipient.name},</p>
+            <p>${user.email} has sent you a document titled "${title}" for signature.</p>
+            ${message ? `<p><strong>Message:</strong> ${message}</p>` : ''}
+            <p><a href="${signUrl}" style="background-color: #0ea5e9; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Review & Sign Document</a></p>
+            <p>Or copy this link: ${signUrl}</p>
+            ${expiresAt ? `<p><em>This request expires on ${new Date(expiresAt).toLocaleDateString()}</em></p>` : ''}
+          `,
+        });
+        console.log("Email sent to:", recipient.email);
+      } catch (emailError) {
+        console.error("Error sending email to", recipient.email, emailError);
+      }
+
+      return recipientData;
+    });
+
+    const createdRecipients = await Promise.all(recipientPromises);
+
+    // Log audit trail
+    await supabaseClient.from("audit_logs").insert({
+      signature_request_id: signatureRequest.id,
+      user_id: user.id,
+      action: "request_sent",
+      details: {
+        recipients: recipients.map((r: any) => r.email),
+        title,
+      },
+    });
+
+    return new Response(
+      JSON.stringify({
+        signatureRequest,
+        recipients: createdRecipients,
+      }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      }
+    );
+  } catch (error: any) {
+    console.error("Error in send-signature-request:", error);
+    return new Response(
+      JSON.stringify({ error: error.message }),
+      {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      }
+    );
+  }
+});

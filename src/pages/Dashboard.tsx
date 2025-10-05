@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download } from "lucide-react";
+import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download, Send, FileSignature } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 
@@ -38,6 +38,7 @@ const Dashboard = () => {
   const { toast } = useToast();
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
+  const [signatureRequests, setSignatureRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -67,8 +68,28 @@ const Dashboard = () => {
         .eq('user_id', user?.id)
         .order('created_at', { ascending: false });
 
+      // Fetch signature requests
+      const { data: requestsData } = await supabase
+        .from('signature_requests')
+        .select(`
+          *,
+          documents (
+            title,
+            file_name
+          ),
+          signature_recipients (
+            id,
+            email,
+            name,
+            status
+          )
+        `)
+        .eq('sender_id', user?.id)
+        .order('created_at', { ascending: false });
+
       setProfile(profileData);
       setDocuments(documentsData || []);
+      setSignatureRequests(requestsData || []);
       setEditForm({
         full_name: profileData?.full_name || '',
         company: profileData?.company || ''
