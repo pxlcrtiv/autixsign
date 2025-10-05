@@ -59,11 +59,11 @@
 ## 🔧 NEEDS COMPLETION
 
 ### Dashboard Enhancements
-The Dashboard already shows documents, but needs:
-- Add "Signature Requests" tab to show sent requests
-- Display recipient status (signed/pending)
-- Add "Send for Signature" button on documents
-- Show signature request stats in quick stats cards
+The Dashboard already shows documents, and enhancements have been implemented:
+- ✅ Add "Signature Requests" tab to show sent requests
+- ✅ Display recipient status (signed/pending)
+- ✅ Add "Send for Signature" button on documents
+- ✅ Show signature request stats in quick stats cards
 
 ### Advanced Features (Lower Priority)
 - PDF field placement UI (drag & drop signature fields)
@@ -88,15 +88,15 @@ The Dashboard already shows documents, but needs:
    - Go to /send and send it for signature
    - Use the email link to sign (or visit /sign/:token directly)
 
-2. **Set up Resend API key:**
+2.- ✅ **Set up Resend API key:**
    - Go to https://resend.com
    - Create an API key
    - Add it to Supabase secrets as RESEND_API_KEY
 
 3. **Dashboard Enhancement:**
-   - Add signature requests tab
-   - Show sent requests with recipient status
-   - Add quick action buttons
+   - ✅ Add signature requests tab
+   - ✅ Show sent requests with recipient status
+   - ✅ Add quick action buttons
 
 ## 🔐 SECURITY FEATURES IMPLEMENTED
 

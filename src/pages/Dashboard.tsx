@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download, Send, FileSignature } from "lucide-react";
+import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download, Send, FileSignature, Bell, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 
@@ -45,6 +45,9 @@ const Dashboard = () => {
     full_name: '',
     company: ''
   });
+  const [certificateModalOpen, setCertificateModalOpen] = useState<boolean>(false);
+  const [selectedCertificate, setSelectedCertificate] = useState<any>(null);
+  const [verifying, setVerifying] = useState<boolean>(false);
 
   useEffect(() => {
     if (user) {
@@ -163,6 +166,248 @@ const Dashboard = () => {
     await signOut();
   };
 
+  // Handle resending signature request
+  const handleResendRequest = async (requestId: string) => {
+    try {
+      // Show confirmation dialog
+      const confirmed = window.confirm(
+        'Are you sure you want to resend this signature request to all pending recipients?'
+      );
+
+      if (!confirmed) {
+        return;
+      }
+
+      // Call the resend-signature-request edge function
+      const { data, error } = await supabase.functions.invoke(
+        'resend-signature-request',
+        {
+          body: { requestId }
+        }
+      );
+
+      if (error) {
+        console.error('Error resending signature request:', error);
+        toast({
+          title: "Resend failed",
+          description: error.message || "Failed to resend signature request",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      // Show success message
+      toast({
+        title: "Request resent",
+        description: data?.message || "Successfully resent signature request"
+      });
+
+      // Refresh the data
+      await fetchUserData();
+    } catch (error) {
+      console.error('Unexpected error:', error);
+      toast({
+        title: "Error",
+        description: "An unexpected error occurred",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleVoidRequest = async (requestId: string) => {
+    if (!confirm("Are you sure you want to void this signature request? This action cannot be undone.")) return;
+    
+    try {
+      const { data, error } = await supabase.functions.invoke("void-signature-request", {
+        body: {
+          requestId
+        }
+      });
+      
+      if (error) throw error;
+      
+      toast({
+        title: "Request voided",
+        description: "The signature request has been voided successfully"
+      });
+      
+      // Refresh the data
+      fetchUserData();
+    } catch (error: any) {
+      toast({
+        title: "Void failed",
+        description: error.message || "Failed to void signature request",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // Handle signature validation
+  const handleValidateSignature = async (documentId: string) => {
+    try {
+      // Find the signature for this document
+      const { data: signatures, error: signatureError } = await supabase
+        .from('signatures')
+        .select('id')
+        .eq('document_id', documentId);
+
+      if (signatureError || !signatures || signatures.length === 0) {
+        toast({
+          title: "Validation failed",
+          description: "No signatures found for this document",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      // Validate the first signature (can be extended to validate all signatures)
+      const signatureId = signatures[0].id;
+      
+      const { data, error } = await supabase.functions.invoke(
+        'validate-signature/verify',
+        {
+          body: { signatureId }
+        }
+      );
+
+      if (error) throw error;
+
+      if (data.isValid && data.isTimestampValid) {
+        toast({
+          title: "Signature validated",
+          description: `Valid signature by ${data.details.signerName} on ${new Date(data.details.signedAt).toLocaleDateString()}`
+        });
+      } else {
+        toast({
+          title: "Signature validation failed",
+          description: "The signature could not be verified",
+          variant: "destructive"
+        });
+      }
+    } catch (error: any) {
+      console.error('Error validating signature:', error);
+      toast({
+        title: "Validation error",
+        description: error.message || "Failed to validate signature",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // View legal timestamps for a document
+  const handleViewTimestamps = async (documentId: string) => {
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        'legal-timestamp/document-timestamps',
+        {
+          body: { documentId }
+        }
+      );
+
+      if (error) throw error;
+
+      if (data.success && data.timestamps && data.timestamps.length > 0) {
+        const timestampDetails = data.timestamps.map((ts: any) => 
+          `• ${new Date(ts.timestamp).toLocaleString()} (${ts.type}, Status: ${ts.status})`
+        ).join('\n');
+        
+        alert(`Legal Timestamps for Document:\n\n${timestampDetails}`);
+      } else {
+        toast({
+          title: "No timestamps found",
+          description: "There are no legal timestamps associated with this document",
+          variant: "destructive"
+        });
+      }
+    } catch (error: any) {
+      console.error('Error fetching timestamps:', error);
+      toast({
+        title: "Error fetching timestamps",
+        description: error.message || "Failed to retrieve document timestamps",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // Handle certificate viewing
+  const handleViewCertificate = async (documentId: string) => {
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-certificate/get-certificate', {
+        body: { documentId }
+      });
+
+      if (error) throw error;
+
+      if (data && data.certificate) {
+        setSelectedCertificate(data.certificate);
+        setCertificateModalOpen(true);
+      } else {
+        toast({ title: "No certificate found for this document.", variant: "destructive" });
+      }
+    } catch (error) {
+      console.error('Error fetching certificate:', error);
+      toast({ title: "Failed to fetch certificate.", variant: "destructive" });
+    }
+  };
+
+  const handleVerifyCertificate = async () => {
+    if (!selectedCertificate) return;
+
+    try {
+      setVerifying(true);
+      const { data, error } = await supabase.functions.invoke('generate-certificate/verify-certificate', {
+        body: { certificateId: selectedCertificate.id }
+      });
+
+      if (error) throw error;
+
+      if (data && data.isValid) {
+        toast({ title: "Certificate is valid!", variant: "default" });
+      } else {
+        toast({ title: "Certificate verification failed.", variant: "destructive" });
+      }
+    } catch (error) {
+      console.error('Error verifying certificate:', error);
+      toast({ title: "Failed to verify certificate.", variant: "destructive" });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  // Verify legal timestamp
+  const handleVerifyTimestamp = async (timestampId: string) => {
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        'legal-timestamp/verify',
+        {
+          body: { timestampId }
+        }
+      );
+
+      if (error) throw error;
+
+      if (data.success && data.isValid) {
+        toast({
+          title: "Timestamp verified",
+          description: `Timestamp is valid. Created on ${new Date(data.timestamp).toLocaleString()}`
+        });
+      } else {
+        toast({
+          title: "Timestamp verification failed",
+          description: "The timestamp could not be verified",
+          variant: "destructive"
+        });
+      }
+    } catch (error: any) {
+      console.error('Error verifying timestamp:', error);
+      toast({
+        title: "Verification error",
+        description: error.message || "Failed to verify timestamp",
+        variant: "destructive"
+      });
+    }
+  };
+
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed': return 'default';
@@ -263,12 +508,29 @@ const Dashboard = () => {
           
           <Card className="bg-gradient-card shadow-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Plan</CardTitle>
-              <Users className="h-4 w-4 text-muted-foreground" />
+              <CardTitle className="text-sm font-medium text-muted-foreground">Signature Requests</CardTitle>
+              <FileSignature className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground capitalize">
-                {profile?.subscription_status || 'Free'}
+              <div className="text-2xl font-bold text-foreground">
+                {signatureRequests.length}
+              </div>
+            </CardContent>
+          </Card>
+          
+          <Card className="bg-gradient-card shadow-card">
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">Pending Signatures</CardTitle>
+              <Bell className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-foreground">
+                {signatureRequests.reduce((count, request) => {
+                  const pendingRecipients = request.signature_recipients?.filter(
+                    (recipient: any) => recipient.status !== 'signed'
+                  ).length || 0;
+                  return count + pendingRecipients;
+                }, 0)}
               </div>
             </CardContent>
           </Card>
@@ -313,8 +575,9 @@ const Dashboard = () => {
 
         {/* Main Content */}
         <Tabs defaultValue="documents" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="documents">My Documents</TabsTrigger>
+            <TabsTrigger value="signature-requests">Signature Requests</TabsTrigger>
             <TabsTrigger value="activity">Recent Activity</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
           </TabsList>
@@ -345,9 +608,21 @@ const Dashboard = () => {
                       </div>
                     </div>
                     <div className="flex items-center space-x-4">
-                      <Badge variant={getStatusColor(doc.status)}>
-                        {doc.status}
-                      </Badge>
+                      <div className="flex items-center space-x-2">
+                        <Badge variant={getStatusColor(doc.status)}>
+                          {doc.status}
+                        </Badge>
+                        {doc.status === 'completed' && (
+                          <Button 
+                            variant="default" 
+                            size="sm"
+                            onClick={() => handleViewCertificate(doc.id)}
+                          >
+                            <FileSignature className="w-4 h-4 mr-2" />
+                            Certificate
+                          </Button>
+                        )}
+                      </div>
                       <Button 
                         variant="outline" 
                         size="sm"
@@ -355,6 +630,24 @@ const Dashboard = () => {
                       >
                         <Download className="w-4 h-4 mr-2" />
                         View
+                      </Button>
+                      {doc.status === 'completed' && (
+                        <Button 
+                          variant="default" 
+                          size="sm"
+                          onClick={() => handleViewCertificate(doc.id)}
+                        >
+                          <FileSignature className="w-4 h-4 mr-2" />
+                          View Certificate
+                        </Button>
+                      )}
+                      <Button 
+                        size="sm"
+                        onClick={() => window.location.href = `/send?documentId=${doc.id}`}
+                        className="bg-gradient-primary hover:opacity-90 transition-smooth"
+                      >
+                        <Send className="w-4 h-4 mr-2" />
+                        Send for Signature
                       </Button>
                     </div>
                   </CardContent>
@@ -412,6 +705,102 @@ const Dashboard = () => {
                 </div>
               </CardContent>
             </Card>
+          </TabsContent>
+          
+          <TabsContent value="signature-requests" className="space-y-4">
+            <div className="flex justify-between items-center">
+              <h2 className="text-2xl font-bold text-foreground">Signature Requests</h2>
+              <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
+                <Link to="/send">
+                  <Plus className="w-4 h-4 mr-2" />
+                  New Request
+                </Link>
+              </Button>
+            </div>
+            
+            <div className="space-y-4">
+              {signatureRequests.map((request) => {
+                // Calculate overall status
+                const allSigned = request.signature_recipients?.every(
+                  (recipient: any) => recipient.status === 'signed'
+                ) || false;
+                const anySigned = request.signature_recipients?.some(
+                  (recipient: any) => recipient.status === 'signed'
+                ) || false;
+                
+                let requestStatus = 'pending';
+                if (allSigned) requestStatus = 'completed';
+                else if (anySigned) requestStatus = 'in_progress';
+                
+                return (
+                  <Card key={request.id} className="bg-gradient-card shadow-card">
+                    <CardContent className="p-6">
+                      <div className="flex items-center justify-between mb-4">
+                        <div>
+                          <h3 className="font-medium text-foreground">
+                            {request.documents?.title || 'Untitled Document'}
+                          </h3>
+                          <p className="text-sm text-muted-foreground">
+                            Request sent on {new Date(request.created_at).toLocaleDateString()}
+                          </p>
+                        </div>
+                        <Badge variant={getStatusColor(requestStatus)}>
+                          {requestStatus.charAt(0).toUpperCase() + requestStatus.slice(1)}
+                        </Badge>
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <h4 className="text-sm font-medium text-muted-foreground">Recipients:</h4>
+                        <div className="flex flex-wrap gap-2">
+                          {request.signature_recipients?.map((recipient: any) => (
+                            <Badge key={recipient.id} variant={recipient.status === 'signed' ? 'secondary' : 'outline'} className="px-3 py-1">
+                              {recipient.name || recipient.email} - {recipient.status}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                       
+                      {(requestStatus === 'pending' || requestStatus === 'in_progress') && (
+                        <div className="mt-4 flex gap-2">
+                          <Button 
+                            variant="default"
+                            size="sm"
+                            onClick={() => handleResendRequest(request.id)}
+                          >
+                            Resend Request
+                          </Button>
+                          <Button 
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleVoidRequest(request.id)}
+                          >
+                            Void Request
+                          </Button>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+              
+              {signatureRequests.length === 0 && (
+                <Card className="bg-gradient-card shadow-card">
+                  <CardContent className="text-center py-12">
+                    <FileSignature className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                    <h3 className="text-lg font-medium text-foreground mb-2">No signature requests yet</h3>
+                    <p className="text-muted-foreground mb-4">
+                      Send your first document for signature to get started
+                    </p>
+                    <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
+                      <Link to="/send">
+                        <Plus className="w-4 h-4 mr-2" />
+                        Send Document
+                      </Link>
+                    </Button>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           </TabsContent>
           
           <TabsContent value="settings" className="space-y-4">
@@ -494,6 +883,66 @@ const Dashboard = () => {
             </Button>
             <Button onClick={handleEditProfile}>
               Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Certificate Modal */}
+      <Dialog open={certificateModalOpen} onOpenChange={setCertificateModalOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Document Certificate</DialogTitle>
+            <DialogDescription>
+              View detailed information about your document certificate
+            </DialogDescription>
+          </DialogHeader>
+          {selectedCertificate && (
+            <div className="space-y-6">
+              <div className="space-y-4">
+                <div className="bg-primary/10 border border-primary/20 rounded-lg p-6 text-center">
+                  <FileSignature className="h-16 w-16 text-primary mx-auto mb-4" />
+                  <h3 className="text-xl font-bold text-foreground">Certificate Details</h3>
+                </div>
+                
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Certificate ID</Label>
+                      <p className="font-medium mt-1 break-all">{selectedCertificate.id}</p>
+                    </div>
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Status</Label>
+                      <Badge variant={selectedCertificate.status === 'active' ? 'default' : 'outline'}>
+                        {selectedCertificate.status}
+                      </Badge>
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Document</Label>
+                    <p className="font-medium mt-1">{selectedCertificate.documentTitle}</p>
+                  </div>
+                  
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Generated At</Label>
+                    <p className="font-medium mt-1">{new Date(selectedCertificate.created_at).toLocaleString()}</p>
+                  </div>
+                  
+                  <div>
+                    <Label className="text-sm text-muted-foreground">Verification Hash</Label>
+                    <p className="font-mono text-sm mt-1 break-all bg-muted rounded p-2">{selectedCertificate.hash}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCertificateModalOpen(false)}>
+              Close
+            </Button>
+            <Button onClick={handleVerifyCertificate} disabled={verifying}>
+              {verifying ? 'Verifying...' : 'Verify Certificate'}
             </Button>
           </DialogFooter>
         </DialogContent>

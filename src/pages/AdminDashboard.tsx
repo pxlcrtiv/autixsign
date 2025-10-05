@@ -5,8 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { Users, FileText, Activity, DollarSign, PenTool, LogOut } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Users, FileText, Activity, DollarSign, PenTool, LogOut, Search, Calendar, AlertTriangle, CheckCircle, Clock, Filter, FileSignature, Download } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useToast } from '@/hooks/use-toast';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 
 interface AdminStats {
   totalUsers: number;
@@ -15,8 +19,21 @@ interface AdminStats {
   monthlyRevenue: number;
 }
 
+interface AuditLog {
+  id: string;
+  signature_request_id: string | null;
+  user_id: string | null;
+  action: string;
+  details: string;
+  created_at: string;
+  request_title?: string;
+  user_email?: string;
+  action_category?: string;
+}
+
 const AdminDashboard = () => {
   const { user, signOut } = useAuth();
+  const { toast } = useToast();
   const [stats, setStats] = useState<AdminStats>({
     totalUsers: 0,
     totalDocuments: 0,
@@ -25,7 +42,17 @@ const AdminDashboard = () => {
   });
   const [users, setUsers] = useState<any[]>([]);
   const [documents, setDocuments] = useState<any[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [logFilter, setLogFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [dateRange, setDateRange] = useState<string>('7d');
+  const [selectedRequestId, setSelectedRequestId] = useState<string>('');
+  const [requestIds, setRequestIds] = useState<Array<{ id: string, title: string }>>([]);
+  const [certificateModalOpen, setCertificateModalOpen] = useState(false);
+  const [selectedCertificate, setSelectedCertificate] = useState<any>(null);
+  const [verifying, setVerifying] = useState(false);
 
   useEffect(() => {
     fetchAdminData();
@@ -58,10 +85,179 @@ const AdminDashboard = () => {
         activeSubscriptions,
         monthlyRevenue
       });
+
+      // Get signature request IDs for filtering
+      const { data: requestsData } = await supabase
+        .from('signature_requests')
+        .select('id, title');
+      
+      if (requestsData) {
+        setRequestIds(requestsData.map((req: any) => ({ 
+          id: req.id, 
+          title: req.title || `Request ${req.id.substring(0, 8)}` 
+        })));
+      }
     } catch (error) {
       console.error('Error fetching admin data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Fetch audit logs
+  const fetchAuditLogs = async () => {
+    setLoadingLogs(true);
+    try {
+      const endpoint = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/get-audit-logs`;
+      
+      const queryParams = new URLSearchParams();
+      if (logFilter !== 'all') queryParams.append('filter', logFilter);
+      if (searchQuery) queryParams.append('search', searchQuery);
+      if (dateRange) queryParams.append('dateRange', dateRange);
+      if (selectedRequestId) queryParams.append('requestId', selectedRequestId);
+      
+      const response = await fetch(`${endpoint}?${queryParams.toString()}`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${supabase.auth.session()?.access_token}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      setAuditLogs(data.logs || []);
+    } catch (error) {
+      console.error('Error fetching audit logs:', error);
+      toast({
+        title: 'Failed to load audit logs',
+        description: 'Please try again later.',
+        variant: 'destructive'
+      });
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
+
+  // Fetch logs when filters change
+  useEffect(() => {
+    if (!loading) {
+      fetchAuditLogs();
+    }
+  }, [logFilter, searchQuery, dateRange, selectedRequestId, loading]);
+
+  // Reset filters
+  const resetFilters = () => {
+    setLogFilter('all');
+    setSearchQuery('');
+    setDateRange('7d');
+    setSelectedRequestId('');
+  };
+
+  // View document certificate
+  const handleViewCertificate = async (documentId: string) => {
+    try {
+      // First check if certificate exists
+      const { data, error } = await supabase.functions.invoke(
+        'generate-certificate/get-certificate',
+        {
+          body: { documentId }
+        }
+      );
+
+      if (error) throw error;
+
+      if (data.success && data.certificate) {
+        setSelectedCertificate(data.certificate);
+        setCertificateModalOpen(true);
+      } else {
+        toast({
+          title: "Certificate not found",
+          description: "There is no certificate associated with this document",
+          variant: "destructive"
+        });
+      }
+    } catch (error: any) {
+      console.error('Error fetching certificate:', error);
+      toast({
+        title: "Error fetching certificate",
+        description: error.message || "Failed to retrieve document certificate",
+        variant: "destructive"
+      });
+    }
+  };
+
+  // Verify certificate
+  const handleVerifyCertificate = async () => {
+    if (!selectedCertificate) return;
+
+    try {
+      setVerifying(true);
+      const { data, error } = await supabase.functions.invoke(
+        'generate-certificate/verify-certificate',
+        {
+          body: { certificateId: selectedCertificate.id }
+        }
+      );
+
+      if (error) throw error;
+
+      if (data.success && data.isValid) {
+        toast({
+          title: "Certificate verified",
+          description: "The certificate has been successfully verified and is valid",
+          variant: "default"
+        });
+      } else {
+        toast({
+          title: "Certificate verification failed",
+          description: "The certificate could not be verified",
+          variant: "destructive"
+        });
+      }
+    } catch (error: any) {
+      console.error('Error verifying certificate:', error);
+      toast({
+        title: "Error verifying certificate",
+        description: error.message || "Failed to verify certificate",
+        variant: "destructive"
+      });
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  // Format date for display
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    }).format(date);
+  };
+
+  // Get action icon
+  const getActionIcon = (action: string) => {
+    switch (action.toLowerCase()) {
+      case 'created':
+      case 'sent':
+      case 'completed':
+        return <CheckCircle className="w-4 h-4 text-green-500" />;
+      case 'voided':
+      case 'failed':
+        return <AlertTriangle className="w-4 h-4 text-red-500" />;
+      case 'reminded':
+      case 'viewed':
+        return <Clock className="w-4 h-4 text-amber-500" />;
+      default:
+        return <Activity className="w-4 h-4 text-blue-500" />;
     }
   };
 
@@ -149,6 +345,7 @@ const AdminDashboard = () => {
           <TabsList>
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
+            <TabsTrigger value="audit-trail">Audit Trail</TabsTrigger>
             <TabsTrigger value="analytics">Analytics</TabsTrigger>
           </TabsList>
           
@@ -216,13 +413,25 @@ const AdminDashboard = () => {
                           Created {new Date(doc.created_at).toLocaleDateString()}
                         </div>
                       </div>
-                      <Badge variant={
-                        doc.status === 'completed' ? 'default' :
-                        doc.status === 'signed' ? 'secondary' :
-                        doc.status === 'sent' ? 'outline' : 'secondary'
-                      }>
-                        {doc.status}
-                      </Badge>
+                      <div className="flex items-center space-x-2">
+                        <Badge variant={
+                          doc.status === 'completed' ? 'default' :
+                          doc.status === 'signed' ? 'secondary' :
+                          doc.status === 'sent' ? 'outline' : 'secondary'
+                        }>
+                          {doc.status}
+                        </Badge>
+                        {doc.status === 'completed' && (
+                          <Button 
+                            variant="default" 
+                            size="sm"
+                            onClick={() => handleViewCertificate(doc.id)}
+                          >
+                            <FileSignature className="w-4 h-4 mr-2" />
+                            Certificate
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   ))}
                   {documents.length === 0 && (
@@ -264,7 +473,220 @@ const AdminDashboard = () => {
               </CardContent>
             </Card>
           </TabsContent>
+          
+          <TabsContent value="audit-trail" className="space-y-4">
+            <Card className="bg-gradient-card shadow-card">
+              <CardHeader>
+                <CardTitle>Audit Trail Viewer</CardTitle>
+                <CardDescription>
+                  System-wide activity log and security monitoring
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {/* Filters */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-muted-foreground">Filter by Action</label>
+                    <Select value={logFilter} onValueChange={setLogFilter}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select action type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Actions</SelectItem>
+                        <SelectItem value="document">Document Actions</SelectItem>
+                        <SelectItem value="signature">Signature Actions</SelectItem>
+                        <SelectItem value="system">System Actions</SelectItem>
+                        <SelectItem value="user">User Actions</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-muted-foreground">Date Range</label>
+                    <Select value={dateRange} onValueChange={setDateRange}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select date range" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="24h">Last 24 hours</SelectItem>
+                        <SelectItem value="7d">Last 7 days</SelectItem>
+                        <SelectItem value="30d">Last 30 days</SelectItem>
+                        <SelectItem value="90d">Last 90 days</SelectItem>
+                        <SelectItem value="all">All time</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-muted-foreground">Request ID</label>
+                    <Select value={selectedRequestId} onValueChange={setSelectedRequestId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="All requests" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">All requests</SelectItem>
+                        {requestIds.map(req => (
+                          <SelectItem key={req.id} value={req.id}>
+                            {req.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-muted-foreground">Search</label>
+                    <div className="flex">
+                      <input
+                        type="text"
+                        placeholder="Search logs..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="flex-1 border border-border rounded-l-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      />
+                      <Button 
+                        variant="default" 
+                        className="rounded-l-none"
+                        onClick={fetchAuditLogs}
+                      >
+                        <Search className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                
+                <div className="flex justify-between mb-4">
+                  <Button variant="outline" onClick={resetFilters}>
+                    <Filter className="w-4 h-4 mr-2" />
+                    Reset Filters
+                  </Button>
+                  <div className="text-sm text-muted-foreground">
+                    Showing {auditLogs.length} logs
+                  </div>
+                </div>
+                
+                {/* Audit Logs Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse">
+                    <thead>
+                      <tr className="border-b border-border">
+                        <th className="text-left py-3 px-4 font-medium text-muted-foreground">Time</th>
+                        <th className="text-left py-3 px-4 font-medium text-muted-foreground">Action</th>
+                        <th className="text-left py-3 px-4 font-medium text-muted-foreground">User</th>
+                        <th className="text-left py-3 px-4 font-medium text-muted-foreground">Document</th>
+                        <th className="text-left py-3 px-4 font-medium text-muted-foreground">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {loadingLogs ? (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center">
+                            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
+                            <p className="mt-2 text-sm text-muted-foreground">Loading logs...</p>
+                          </td>
+                        </tr>
+                      ) : auditLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                            No audit logs found
+                          </td>
+                        </tr>
+                      ) : (
+                        auditLogs.map((log) => (
+                          <tr key={log.id} className="border-b border-border hover:bg-background/50">
+                            <td className="py-3 px-4 text-sm text-muted-foreground">
+                              {formatDate(log.created_at)}
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex items-center space-x-2">
+                                {getActionIcon(log.action)}
+                                <span className="text-sm font-medium text-foreground capitalize">
+                                  {log.action}
+                                </span>
+                                {log.action_category && (
+                                  <Badge variant="outline" className="text-xs">
+                                    {log.action_category}
+                                  </Badge>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-sm text-foreground">
+                              {log.user_email || 'System'}
+                            </td>
+                            <td className="py-3 px-4 text-sm text-foreground">
+                              {log.request_title || 
+                               (log.signature_request_id ? `Request ${log.signature_request_id.substring(0, 8)}` : 'N/A')}
+                            </td>
+                            <td className="py-3 px-4 text-sm text-muted-foreground max-w-xs truncate">
+                              {log.details}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
         </Tabs>
+
+        {/* Certificate Modal */}
+        <Dialog open={certificateModalOpen} onOpenChange={setCertificateModalOpen}>
+          <DialogContent className="sm:max-w-xl">
+            <DialogHeader>
+              <DialogTitle>Document Certificate</DialogTitle>
+              <DialogDescription>
+                View detailed information about the document certificate
+              </DialogDescription>
+            </DialogHeader>
+            {selectedCertificate && (
+              <div className="space-y-6">
+                <div className="space-y-4">
+                  <div className="bg-primary/10 border border-primary/20 rounded-lg p-6 text-center">
+                    <FileSignature className="h-16 w-16 text-primary mx-auto mb-4" />
+                    <h3 className="text-xl font-bold text-foreground">Certificate Details</h3>
+                  </div>
+                  
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-sm text-muted-foreground">Certificate ID</Label>
+                        <p className="font-medium mt-1 break-all">{selectedCertificate.id}</p>
+                      </div>
+                      <div>
+                        <Label className="text-sm text-muted-foreground">Status</Label>
+                        <Badge variant={selectedCertificate.status === 'active' ? 'default' : 'outline'}>
+                          {selectedCertificate.status}
+                        </Badge>
+                      </div>
+                    </div>
+                    
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Document</Label>
+                      <p className="font-medium mt-1">{selectedCertificate.documentTitle}</p>
+                    </div>
+                    
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Generated At</Label>
+                      <p className="font-medium mt-1">{new Date(selectedCertificate.created_at).toLocaleString()}</p>
+                    </div>
+                    
+                    <div>
+                      <Label className="text-sm text-muted-foreground">Verification Hash</Label>
+                      <p className="font-mono text-sm mt-1 break-all bg-muted rounded p-2">{selectedCertificate.hash}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setCertificateModalOpen(false)}>
+                Close
+              </Button>
+              <Button onClick={handleVerifyCertificate} disabled={verifying}>
+                {verifying ? 'Verifying...' : 'Verify Certificate'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

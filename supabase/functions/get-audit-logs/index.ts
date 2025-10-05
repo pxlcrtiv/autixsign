@@ -1,0 +1,350 @@
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+// Initialize Supabase client
+const supabaseClient = createClient(
+  Deno.env.get('SUPABASE_URL') || '',
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+);
+
+// CORS headers
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+};
+
+// Main handler
+const handler = async (req: Request) => {
+  // Handle OPTIONS requests for CORS
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  try {
+    const { pathname } = new URL(req.url);
+
+    // Get audit logs for a specific signature request
+    if (pathname === '/request-logs') {
+      const body = await req.json();
+      const { signatureRequestId } = body;
+
+      if (!signatureRequestId) {
+        return new Response(
+          JSON.stringify({ error: 'signatureRequestId is required' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Get audit logs for the request
+      const logs = await getAuditLogsForRequest(signatureRequestId);
+
+      return new Response(
+        JSON.stringify(logs),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Get detailed audit log by ID
+    if (pathname === '/log-detail') {
+      const body = await req.json();
+      const { logId } = body;
+
+      if (!logId) {
+        return new Response(
+          JSON.stringify({ error: 'logId is required' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Get detailed log information
+      const logDetail = await getAuditLogDetail(logId);
+
+      return new Response(
+        JSON.stringify(logDetail),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Health check endpoint
+    if (pathname === '/health') {
+      return new Response(
+        JSON.stringify({ status: 'ok' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    return new Response(
+      JSON.stringify({ error: 'Not found' }),
+      { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  } catch (error: any) {
+    console.error('Error in get-audit-logs function:', error);
+    return new Response(
+      JSON.stringify({ error: error.message }),
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  }
+};
+
+// Get all audit logs for a specific signature request
+async function getAuditLogsForRequest(signatureRequestId: string) {
+  try {
+    // Fetch the signature request first to ensure it exists
+    const { data: signatureRequest, error: requestError } = await supabaseClient
+      .from('signature_requests')
+      .select('id, title, status')
+      .eq('id', signatureRequestId)
+      .single();
+
+    if (requestError || !signatureRequest) {
+      throw new Error('Signature request not found');
+    }
+
+    // Fetch audit logs with user information
+    const { data: logs, error: logsError } = await supabaseClient
+      .from('audit_logs')
+      .select(`
+        id,
+        action,
+        entity_type,
+        entity_id,
+        created_at,
+        details,
+        ip_address,
+        user_agent,
+        users:user_id(
+          full_name,
+          email
+        )
+      `)
+      .eq('signature_request_id', signatureRequestId)
+      .order('created_at', { ascending: true });
+
+    if (logsError) {
+      throw logsError;
+    }
+
+    // Format logs for better readability
+    const formattedLogs = logs.map((log: any) => ({
+      id: log.id,
+      action: log.action,
+      entityType: log.entity_type,
+      entityId: log.entity_id,
+      timestamp: log.created_at,
+      formattedTimestamp: formatDate(log.created_at),
+      details: log.details,
+      ipAddress: log.ip_address,
+      userAgent: log.user_agent,
+      user: log.users ? {
+        name: log.users.full_name,
+        email: log.users.email
+      } : null,
+      displayUser: getDisplayUser(log),
+      displayAction: getDisplayAction(log.action),
+      actionCategory: categorizeAction(log.action)
+    }));
+
+    return {
+      success: true,
+      signatureRequest: {
+        id: signatureRequest.id,
+        title: signatureRequest.title,
+        status: signatureRequest.status
+      },
+      logs: formattedLogs,
+      totalCount: formattedLogs.length
+    };
+  } catch (error) {
+    console.error('Error fetching audit logs:', error);
+    throw error;
+  }
+}
+
+// Get detailed information about a specific audit log
+async function getAuditLogDetail(logId: string) {
+  try {
+    const { data: log, error } = await supabaseClient
+      .from('audit_logs')
+      .select(`
+        id,
+        action,
+        entity_type,
+        entity_id,
+        created_at,
+        details,
+        ip_address,
+        user_agent,
+        signature_requests(
+          id,
+          title,
+          sender_id
+        ),
+        users:user_id(
+          full_name,
+          email
+        )
+      `)
+      .eq('id', logId)
+      .single();
+
+    if (error || !log) {
+      throw new Error('Audit log not found');
+    }
+
+    return {
+      success: true,
+      log: {
+        id: log.id,
+        action: log.action,
+        entityType: log.entity_type,
+        entityId: log.entity_id,
+        timestamp: log.created_at,
+        formattedTimestamp: formatDate(log.created_at),
+        details: log.details,
+        ipAddress: log.ip_address,
+        userAgent: parseUserAgent(log.user_agent),
+        user: log.users ? {
+          name: log.users.full_name,
+          email: log.users.email
+        } : null,
+        signatureRequest: log.signature_requests ? {
+          id: log.signature_requests.id,
+          title: log.signature_requests.title
+        } : null,
+        displayUser: getDisplayUser(log),
+        displayAction: getDisplayAction(log.action)
+      }
+    };
+  } catch (error) {
+    console.error('Error fetching audit log detail:', error);
+    throw error;
+  }
+}
+
+// Helper functions
+
+// Format date for display
+function formatDate(dateString: string): string {
+  try {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      timeZoneName: 'short'
+    }).format(date);
+  } catch {
+    return dateString;
+  }
+}
+
+// Get display user information
+function getDisplayUser(log: any): string {
+  if (log.users && log.users.full_name) {
+    return log.users.full_name;
+  } else if (log.users && log.users.email) {
+    return log.users.email;
+  } else if (log.ip_address) {
+    return log.ip_address;
+  } else {
+    return 'System';
+  }
+}
+
+// Map technical action names to user-friendly display names
+function getDisplayAction(action: string): string {
+  const actionMap: Record<string, string> = {
+    'request_sent': 'Document sent for signature',
+    'document_signed': 'Document signed',
+    'document_viewed': 'Document viewed',
+    'reminder_sent': 'Reminder email sent',
+    'audit_trail_generated': 'Audit trail generated',
+    'document_processed': 'Document processed',
+    'signature_request_voided': 'Signature request voided',
+    'document_cancelled': 'Document cancelled',
+    'document_expired': 'Document expired',
+    'signature_request_resend': 'Signature request resent',
+    'signature_declined': 'Signature declined'
+  };
+
+  return actionMap[action] || action.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+}
+
+// Categorize actions for filtering
+function categorizeAction(action: string): string {
+  const categories: Record<string, string> = {
+    'request_sent': 'document',
+    'document_signed': 'signature',
+    'document_viewed': 'access',
+    'reminder_sent': 'notification',
+    'audit_trail_generated': 'system',
+    'document_processed': 'system',
+    'signature_request_voided': 'document',
+    'document_cancelled': 'document',
+    'document_expired': 'document',
+    'signature_request_resend': 'document',
+    'signature_declined': 'signature'
+  };
+
+  return categories[action] || 'general';
+}
+
+// Parse user agent string into more readable format
+function parseUserAgent(userAgent: string | null): object | null {
+  if (!userAgent) return null;
+
+  try {
+    // Simple user agent parsing
+    let browser = 'Unknown';
+    let version = 'Unknown';
+    let os = 'Unknown';
+
+    // Check for common browsers
+    if (userAgent.includes('Chrome')) {
+      browser = 'Chrome';
+      const match = userAgent.match(/Chrome\/([0-9]+)/);
+      version = match ? match[1] : version;
+    } else if (userAgent.includes('Firefox')) {
+      browser = 'Firefox';
+      const match = userAgent.match(/Firefox\/([0-9]+)/);
+      version = match ? match[1] : version;
+    } else if (userAgent.includes('Safari')) {
+      browser = 'Safari';
+      const match = userAgent.match(/Version\/([0-9]+)/);
+      version = match ? match[1] : version;
+    } else if (userAgent.includes('Edge')) {
+      browser = 'Edge';
+      const match = userAgent.match(/Edge\/([0-9]+)/);
+      version = match ? match[1] : version;
+    }
+
+    // Check for operating systems
+    if (userAgent.includes('Windows')) {
+      os = 'Windows';
+    } else if (userAgent.includes('Macintosh')) {
+      os = 'macOS';
+    } else if (userAgent.includes('Linux')) {
+      os = 'Linux';
+    } else if (userAgent.includes('iPhone')) {
+      os = 'iOS';
+    } else if (userAgent.includes('Android')) {
+      os = 'Android';
+    }
+
+    return {
+      browser,
+      version,
+      os,
+      raw: userAgent
+    };
+  } catch (error) {
+    console.error('Error parsing user agent:', error);
+    return { raw: userAgent };
+  }
+}
+
+serve(handler);
