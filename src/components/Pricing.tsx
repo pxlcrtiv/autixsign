@@ -6,7 +6,7 @@ const Pricing = () => {
   const plans = [
     {
       name: "Monthly",
-      price: "$40",
+      price: "$60",
       period: "per month",
       description: "Perfect for individuals and small teams getting started",
       features: [
@@ -23,12 +23,12 @@ const Pricing = () => {
       savings: null
     },
     {
-      name: "2-Month Plan",
-      price: "$60",
-      period: "for 2 months",
+      name: "Quarterly",
+      price: "$100",
+      period: "for 3 months",
       description: "Great value for short-term projects",
       features: [
-        "Up to 200 documents total",
+        "Up to 300 documents total",
         "Unlimited signatures",
         "Advanced templates",
         "Priority email support",
@@ -39,11 +39,11 @@ const Pricing = () => {
         "Bulk operations"
       ],
       popular: true,
-      savings: "Save $20"
+      savings: "Save $80"
     },
     {
       name: "Annual",
-      price: "$100",
+      price: "$160",
       period: "per year",
       description: "Best value for growing businesses",
       features: [
@@ -61,7 +61,7 @@ const Pricing = () => {
         "Priority processing"
       ],
       popular: false,
-      savings: "Save $380"
+      savings: "Save $560"
     }
   ];
 
