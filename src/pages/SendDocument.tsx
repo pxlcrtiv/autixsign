@@ -8,10 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, X } from "lucide-react";
+import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle } from "lucide-react";
 
 interface Recipient {
+  id: string;
   name: string;
   email: string;
   role: "signer" | "approver" | "cc";
@@ -25,34 +29,61 @@ export default function SendDocument() {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [recipients, setRecipients] = useState<Recipient[]>([
-    { name: "", email: "", role: "signer" },
+    { id: Date.now().toString(), name: "", email: "", role: "signer" },
   ]);
   const [expiresAt, setExpiresAt] = useState("");
   const [sending, setSending] = useState(false);
+  const [emailErrors, setEmailErrors] = useState<Record<number, boolean>>({});
+  const [showEmailHints, setShowEmailHints] = useState(false);
+  const [documentInfo, setDocumentInfo] = useState<any>(null);
 
   useEffect(() => {
     fetchDocuments();
   }, [user]);
 
+  // Get document info when a document is selected
+  useEffect(() => {
+    if (selectedDocument && documents.length > 0) {
+      const doc = documents.find(d => d.id === selectedDocument);
+      setDocumentInfo(doc);
+      if (doc && !title) {
+        setTitle(doc.title || '');
+      }
+    } else {
+      setDocumentInfo(null);
+    }
+  }, [selectedDocument, documents, title]);
+
   const fetchDocuments = async () => {
     if (!user) return;
 
-    const { data, error } = await supabase
-      .from("documents")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from("documents")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
 
-    if (error) {
-      console.error("Error fetching documents:", error);
-      return;
+      if (error) {
+        console.error("Error fetching documents:", error);
+        toast.error("Failed to load your documents. Please try again.");
+        return;
+      }
+
+      setDocuments(data || []);
+    } catch (error) {
+      console.error("Unexpected error fetching documents:", error);
+      toast.error("An unexpected error occurred. Please try again later.");
     }
-
-    setDocuments(data || []);
   };
 
   const addRecipient = () => {
-    setRecipients([...recipients, { name: "", email: "", role: "signer" }]);
+    setRecipients([...recipients, { 
+      id: Date.now().toString() + Math.random().toString(36).substr(2, 9), 
+      name: "", 
+      email: "", 
+      role: "signer" 
+    }]);
   };
 
   const removeRecipient = (index: number) => {
@@ -60,37 +91,136 @@ export default function SendDocument() {
     setRecipients(recipients.filter((_, i) => i !== index));
   };
 
+  // Email validation function
+  const isValidEmail = (email: string): boolean => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
+  };
+
   const updateRecipient = (index: number, field: keyof Recipient, value: string) => {
     const updated = [...recipients];
     updated[index] = { ...updated[index], [field]: value };
     setRecipients(updated);
+
+    // Validate email if that's the field being updated
+    if (field === 'email') {
+      const errors = { ...emailErrors };
+      errors[index] = value && !isValidEmail(value);
+      setEmailErrors(errors);
+    }
+  };
+
+  // Function to move recipient up in the list
+  const moveRecipientUp = (index: number) => {
+    if (index <= 0) return;
+    
+    const updated = [...recipients];
+    [updated[index], updated[index - 1]] = [updated[index - 1], updated[index]];
+    setRecipients(updated);
+    
+    // Revalidate emails after reordering
+    const newErrors: Record<number, boolean> = {};
+    updated.forEach((recipient, i) => {
+      if (recipient.email && !isValidEmail(recipient.email)) {
+        newErrors[i] = true;
+      }
+    });
+    setEmailErrors(newErrors);
+  };
+
+  // Function to move recipient down in the list
+  const moveRecipientDown = (index: number) => {
+    if (index >= recipients.length - 1) return;
+    
+    const updated = [...recipients];
+    [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
+    setRecipients(updated);
+    
+    // Revalidate emails after reordering
+    const newErrors: Record<number, boolean> = {};
+    updated.forEach((recipient, i) => {
+      if (recipient.email && !isValidEmail(recipient.email)) {
+        newErrors[i] = true;
+      }
+    });
+    setEmailErrors(newErrors);
   };
 
   const handleSend = async () => {
-    if (!selectedDocument || !title || recipients.some((r) => !r.name || !r.email)) {
-      toast.error("Please fill in all required fields");
+    // Comprehensive form validation
+    if (!selectedDocument) {
+      toast.error("Please select a document");
       return;
+    }
+
+    if (!title.trim()) {
+      toast.error("Please enter a request title");
+      return;
+    }
+
+    // Validate all recipients
+    const hasEmptyRequiredFields = recipients.some((r) => !r.name.trim() || !r.email.trim());
+    const hasInvalidEmails = Object.values(emailErrors).some(error => error);
+    const hasOnlyCCRecipients = recipients.every(r => r.role === 'cc');
+
+    if (hasEmptyRequiredFields) {
+      toast.error("Please fill in all recipient name and email fields");
+      setShowEmailHints(true);
+      return;
+    }
+
+    if (hasInvalidEmails) {
+      toast.error("Please fix all invalid email addresses");
+      setShowEmailHints(true);
+      return;
+    }
+
+    if (hasOnlyCCRecipients) {
+      toast.error("You must add at least one signer or approver");
+      return;
+    }
+
+    // Validate expiration date
+    if (expiresAt) {
+      const selectedDate = new Date(expiresAt);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      
+      if (selectedDate < today) {
+        toast.error("Expiration date cannot be in the past");
+        return;
+      }
     }
 
     setSending(true);
 
     try {
+      // Show processing toast
+      const processingToast = toast("Processing your signature request...", { duration: 0 });
+
       const { data, error } = await supabase.functions.invoke("send-signature-request", {
         body: {
           documentId: selectedDocument,
           title,
           message,
-          recipients,
+          recipients: recipients.map(r => ({ name: r.name, email: r.email, role: r.role })),
           expiresAt: expiresAt || null,
         },
       });
 
       if (error) throw error;
 
+      // Replace processing toast with success
+      toast.dismiss(processingToast.id);
       toast.success("Signature request sent successfully!");
-      navigate("/dashboard");
+      
+      // Add delay before navigation for the user to see the success message
+      setTimeout(() => {
+        navigate("/dashboard");
+      }, 1500);
     } catch (error: any) {
       console.error("Error sending signature request:", error);
+      toast.dismiss();
       toast.error(error.message || "Failed to send signature request");
     } finally {
       setSending(false);
@@ -109,151 +239,345 @@ export default function SendDocument() {
           Back to Dashboard
         </Button>
 
-        <Card>
+        <Card className="border-shadow-lg transition-all duration-300 hover:shadow-md">
           <CardHeader>
-            <CardTitle>Send Document for Signature</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <Send className="h-5 w-5 text-primary" />
+              Send Document for Signature
+            </CardTitle>
             <CardDescription>
-              Select a document and add recipients who need to sign
+              Select a document, add recipients, and send for signature collection
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
+            {/* Document Selection */}
             <div className="space-y-2">
-              <Label htmlFor="document">Select Document</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="document" className="text-sm font-medium">Select Document</Label>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <HelpCircle className="h-4 w-4 text-muted-foreground cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Choose the document you want to send for signature</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
               <Select value={selectedDocument} onValueChange={setSelectedDocument}>
-                <SelectTrigger>
+                <SelectTrigger className="border-shadow-sm">
                   <SelectValue placeholder="Choose a document" />
                 </SelectTrigger>
                 <SelectContent>
-                  {documents.map((doc) => (
-                    <SelectItem key={doc.id} value={doc.id}>
-                      {doc.title}
-                    </SelectItem>
-                  ))}
+                  {documents.length > 0 ? (
+                    documents.map((doc) => (
+                      <SelectItem key={doc.id} value={doc.id}>
+                        {doc.title}
+                      </SelectItem>
+                    ))
+                  ) : (
+                    <SelectItem disabled value="">No documents available</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </div>
 
+            {/* Document Preview */}
+            {documentInfo && (
+              <Alert className="bg-blue-50 border-blue-200">
+                <FileText className="h-4 w-4 text-blue-600 mr-2" />
+                <AlertDescription className="text-blue-800">
+                  <strong>Selected Document:</strong> {documentInfo.title} ({documentInfo.file_name})
+                  <br />
+                  <span className="text-xs opacity-80">Created on {new Date(documentInfo.created_at).toLocaleDateString()}</span>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Request Title */}
             <div className="space-y-2">
-              <Label htmlFor="title">Request Title</Label>
+              <Label htmlFor="title" className="text-sm font-medium">Request Title</Label>
               <Input
                 id="title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g., Contract Signature Request"
+                className="border-shadow-sm transition-all duration-200 focus:ring-2 focus:ring-primary/20"
               />
+              <p className="text-xs text-muted-foreground">This will appear as the subject of your signature request email</p>
             </div>
 
+            {/* Message */}
             <div className="space-y-2">
-              <Label htmlFor="message">Message (Optional)</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="message" className="text-sm font-medium">Message (Optional)</Label>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <HelpCircle className="h-4 w-4 text-muted-foreground cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>A personal message to include with your signature request</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
               <Textarea
                 id="message"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Add a message to recipients..."
-                rows={3}
+                placeholder="Dear [Recipient],\n\nPlease review and sign the attached document at your earliest convenience.\n\nBest regards,\n[Your Name]"
+                rows={4}
+                className="border-shadow-sm transition-all duration-200 focus:ring-2 focus:ring-primary/20"
               />
             </div>
 
+            {/* Expiration Date */}
             <div className="space-y-2">
-              <Label htmlFor="expires">Expiration Date (Optional)</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="expires" className="text-sm font-medium">Expiration Date (Optional)</Label>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <HelpCircle className="h-4 w-4 text-muted-foreground cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>The date after which the signature request will expire</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
               <Input
                 id="expires"
                 type="date"
                 value={expiresAt}
                 onChange={(e) => setExpiresAt(e.target.value)}
                 min={new Date().toISOString().split("T")[0]}
+                className="border-shadow-sm transition-all duration-200 focus:ring-2 focus:ring-primary/20"
               />
+              <p className="text-xs text-muted-foreground">If not specified, the request will remain active indefinitely</p>
             </div>
 
+            {/* Recipients Section */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <Label>Recipients</Label>
-                <Button onClick={addRecipient} variant="outline" size="sm">
-                  <Plus className="w-4 h-4 mr-2" />
-                  Add Recipient
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Label className="text-sm font-medium">Recipients</Label>
+                  <Badge variant="outline" className="bg-primary/5 text-primary">{recipients.length}</Badge>
+                </div>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button 
+                        onClick={addRecipient} 
+                        variant="outline" 
+                        size="sm"
+                        className="transition-all duration-200 hover:bg-primary/5"
+                      >
+                        <Plus className="w-4 h-4 mr-2" />
+                        Add Recipient
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Add another person to receive or sign the document</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </div>
 
+              {showEmailHints && (
+                <Alert className="bg-amber-50 border-amber-200">
+                  <AlertCircle className="h-4 w-4 text-amber-600 mr-2" />
+                  <AlertDescription className="text-amber-800 text-sm">
+                    All recipients must have valid email addresses and at least one recipient must be a Signer or Approver
+                  </AlertDescription>
+                </Alert>
+              )}
+
               {recipients.map((recipient, index) => (
-                <Card key={index}>
+                <Card 
+                  key={recipient.id} 
+                  className={`border-shadow-md transition-all duration-300 hover:shadow-sm ${index > 0 ? 'mt-4' : ''}`}
+                >
                   <CardContent className="pt-6">
                     <div className="flex gap-4">
                       <div className="flex-1 space-y-4">
+                        {/* Recipient Name */}
                         <div>
-                          <Label>Name</Label>
+                          <Label className="text-sm font-medium">Name</Label>
                           <Input
                             value={recipient.name}
                             onChange={(e) =>
                               updateRecipient(index, "name", e.target.value)
                             }
                             placeholder="John Doe"
+                            className="border-shadow-sm transition-all duration-200 focus:ring-2 focus:ring-primary/20"
                           />
                         </div>
 
+                        {/* Recipient Email with Validation */}
                         <div>
-                          <Label>Email</Label>
-                          <Input
-                            type="email"
-                            value={recipient.email}
-                            onChange={(e) =>
-                              updateRecipient(index, "email", e.target.value)
-                            }
-                            placeholder="john@example.com"
-                          />
+                          <Label className="text-sm font-medium">Email</Label>
+                          <div className="relative">
+                            <Input
+                              type="email"
+                              value={recipient.email}
+                              onChange={(e) =>
+                                updateRecipient(index, "email", e.target.value)
+                              }
+                              placeholder="john@example.com"
+                              className={`border-shadow-sm transition-all duration-200 focus:ring-2 ${emailErrors[index] ? 'border-destructive focus:ring-destructive/20' : 'focus:ring-primary/20'}`}
+                            />
+                            {emailErrors[index] && (
+                              <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <AlertCircle className="h-4 w-4 text-destructive cursor-help" />
+                                    </TooltipTrigger>
+                                    <TooltipContent className="bg-destructive">
+                                      <p className="text-destructive-foreground">Invalid email address</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
+                              </div>
+                            )}
+                            {recipient.email && !emailErrors[index] && (
+                              <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                                <CheckCircle className="h-4 w-4 text-green-500" />
+                              </div>
+                            )}
+                          </div>
                         </div>
 
+                        {/* Recipient Role with Tooltips */}
                         <div>
-                          <Label>Role</Label>
+                          <div className="flex items-center justify-between mb-1">
+                            <Label className="text-sm font-medium">Role</Label>
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <HelpCircle className="h-4 w-4 text-muted-foreground cursor-help" />
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Signer: Can sign the document</p>
+                                  <p>Approver: Can approve but not sign</p>
+                                  <p>CC: Receives a copy but can't sign or approve</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          </div>
                           <Select
                             value={recipient.role}
                             onValueChange={(value) =>
                               updateRecipient(index, "role", value)
                             }
                           >
-                            <SelectTrigger>
+                            <SelectTrigger className="border-shadow-sm">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              <SelectItem value="signer">Signer</SelectItem>
-                              <SelectItem value="approver">Approver</SelectItem>
-                              <SelectItem value="cc">CC</SelectItem>
+                              <SelectItem value="signer">
+                                <div className="flex items-center gap-2">
+                                  <FileSignature className="h-3.5 w-3.5" />
+                                  <span>Signer</span>
+                                </div>
+                              </SelectItem>
+                              <SelectItem value="approver">
+                                <div className="flex items-center gap-2">
+                                  <CheckCircle className="h-3.5 w-3.5" />
+                                  <span>Approver</span>
+                                </div>
+                              </SelectItem>
+                              <SelectItem value="cc">
+                                <div className="flex items-center gap-2">
+                                  <Mail className="h-3.5 w-3.5" />
+                                  <span>CC</span>
+                                </div>
+                              </SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
                       </div>
 
-                      {recipients.length > 1 && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => removeRecipient(index)}
-                        >
-                          <X className="w-4 h-4" />
-                        </Button>
-                      )}
+                      {/* Recipient Actions */}
+                      <div className="flex flex-col items-center gap-2">
+                        {/* Reorder Buttons */}
+                        <div className="flex flex-col gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => moveRecipientUp(index)}
+                            disabled={index === 0}
+                            className="h-8 w-8 transition-all duration-200"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => moveRecipientDown(index)}
+                            disabled={index === recipients.length - 1}
+                            className="h-8 w-8 transition-all duration-200"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+
+                        {/* Remove Button */}
+                        {recipients.length > 1 && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => removeRecipient(index)}
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/5 transition-colors duration-200 mt-auto"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
               ))}
             </div>
 
-            <div className="flex gap-2 pt-4">
+            {/* Action Buttons */}
+            <div className="flex gap-3 pt-4 border-t border-border/30">
               <Button
                 onClick={handleSend}
                 disabled={sending}
-                className="flex-1"
+                className="flex-1 bg-gradient-primary hover:opacity-95 text-white transition-all duration-300 shadow-md hover:shadow-lg"
               >
-                {sending ? "Sending..." : "Send for Signature"}
+                {sending ? (
+                  <div className="flex items-center justify-center gap-2">
+                    <div className="w-4 h-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                    <span>Sending...</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center gap-2">
+                    <Send className="h-4 w-4" />
+                    <span>Send for Signature</span>
+                  </div>
+                )}
               </Button>
               <Button
-                variant="outline"
+                variant="secondary"
                 onClick={() => navigate("/dashboard")}
+                className="transition-all duration-200"
               >
                 Cancel
               </Button>
             </div>
           </CardContent>
         </Card>
+
+        {/* Footer information */}
+        <div className="mt-8 text-center text-xs text-muted-foreground">
+          <p>By sending this document, you agree to our terms of service and privacy policy.</p>
+          <p className="mt-1">All signatures are legally binding and secure.</p>
+        </div>
       </div>
     </div>
   );
