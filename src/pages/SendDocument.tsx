@@ -11,8 +11,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle } from "lucide-react";
+import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle, FileSignature, FileText } from "lucide-react";
 
 interface Recipient {
   id: string;
@@ -211,7 +212,7 @@ export default function SendDocument() {
       if (error) throw error;
 
       // Replace processing toast with success
-      toast.dismiss(processingToast.id);
+      toast.dismiss();
       toast.success("Signature request sent successfully!");
       
       // Add delay before navigation for the user to see the success message
