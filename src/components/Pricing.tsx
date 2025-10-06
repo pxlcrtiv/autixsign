@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Check, Star, Zap } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const Pricing = () => {
   const plans = [
@@ -121,17 +122,15 @@ const Pricing = () => {
                   ))}
                 </ul>
                 
-                <Button 
-                  className={`w-full ${
-                    plan.popular 
-                      ? 'bg-gradient-primary hover:opacity-90 shadow-glow' 
-                      : 'bg-gradient-card hover:bg-primary/10 border border-primary/20'
-                  } transition-smooth`}
-                  variant={plan.popular ? "default" : "outline"}
-                >
-                  {plan.popular && <Zap className="w-4 h-4 mr-2" />}
-                  Get Started
-                </Button>
+                <Link to="/auth?tab=signup">
+                  <Button 
+                    className={`w-full ${plan.popular ? 'bg-gradient-primary hover:opacity-90 shadow-glow' : 'bg-gradient-card hover:bg-primary/10 border border-primary/20'} transition-smooth`}
+                    variant={plan.popular ? "default" : "outline"}
+                  >
+                    {plan.popular && <Zap className="w-4 h-4 mr-2" />}
+                    Get Started
+                  </Button>
+                </Link>
               </CardContent>
             </Card>
           ))}
