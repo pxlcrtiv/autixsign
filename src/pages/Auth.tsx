@@ -6,14 +6,16 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { PenTool, AlertCircle, CheckCircle } from 'lucide-react';
+import { PenTool, AlertCircle, CheckCircle, Eye, EyeOff, Mail } from 'lucide-react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 const Auth = () => {
-  const { signIn, signUp, user, loading } = useAuth();
+  const { signIn, signUp, resetPassword, user, loading } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [isForgotPasswordMode, setIsForgotPasswordMode] = useState(false);
   const location = useLocation();
   
   // Parse URL parameters to determine which tab to show
@@ -25,6 +27,7 @@ const Auth = () => {
     return <Navigate to="/dashboard" replace />;
   }
 
+  // Handle sign-in form submission
   const handleSignIn = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
@@ -43,6 +46,33 @@ const Auth = () => {
     setIsLoading(false);
   };
 
+  // Handle password reset request
+  const handleForgotPassword = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setIsLoading(true);
+    setError(null);
+    setSuccess(null);
+    
+    const formData = new FormData(e.currentTarget);
+    const email = formData.get('email') as string;
+
+    const { error } = await resetPassword(email);
+    
+    if (error) {
+      setError(error.message);
+    } else {
+      setSuccess('Password reset link sent! Please check your email.');
+      // Clear form and exit reset mode after successful submission
+      setTimeout(() => {
+        setIsForgotPasswordMode(false);
+        setSuccess(null);
+      }, 5000);
+    }
+    
+    setIsLoading(false);
+  };
+
+  // Handle sign-up form submission
   const handleSignUp = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
@@ -102,37 +132,102 @@ const Auth = () => {
               </TabsList>
               
               <TabsContent value="signin">
-                <form onSubmit={handleSignIn} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="signin-email">Email</Label>
-                    <Input
-                      id="signin-email"
-                      name="email"
-                      type="email"
-                      placeholder="you@example.com"
-                      required
+                {!isForgotPasswordMode ? (
+                  <form onSubmit={handleSignIn} className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="signin-email">Email</Label>
+                      <Input
+                        id="signin-email"
+                        name="email"
+                        type="email"
+                        placeholder="you@example.com"
+                        required
+                        disabled={isLoading}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex justify-between items-center">
+                        <Label htmlFor="signin-password">Password</Label>
+                        <button 
+                          type="button" 
+                          onClick={() => setIsForgotPasswordMode(true)}
+                          className="text-sm text-primary hover:text-primary/80 transition-colors"
+                          disabled={isLoading}
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Input
+                          id="signin-password"
+                          name="password"
+                          type={showPassword ? "text" : "password"}
+                          placeholder="••••••••"
+                          required
+                          disabled={isLoading}
+                          className="pr-10"
+                        />
+                        <button 
+                          type="button" 
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted-foreground"
+                          disabled={isLoading}
+                        >
+                          {showPassword ? (
+                            <EyeOff className="h-5 w-5" />
+                          ) : (
+                            <Eye className="h-5 w-5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                    <Button 
+                      type="submit" 
+                      className="w-full bg-gradient-primary hover:opacity-90 transition-smooth"
                       disabled={isLoading}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="signin-password">Password</Label>
-                    <Input
-                      id="signin-password"
-                      name="password"
-                      type="password"
-                      placeholder="••••••••"
-                      required
-                      disabled={isLoading}
-                    />
-                  </div>
-                  <Button 
-                    type="submit" 
-                    className="w-full bg-gradient-primary hover:opacity-90 transition-smooth"
-                    disabled={isLoading}
-                  >
-                    {isLoading ? 'Signing In...' : 'Sign In'}
-                  </Button>
-                </form>
+                    >
+                      {isLoading ? 'Signing In...' : 'Sign In'}
+                    </Button>
+                  </form>
+                ) : (
+                  <form onSubmit={handleForgotPassword} className="space-y-4">
+                    <div className="text-center mb-4">
+                      <Mail className="h-10 w-10 mx-auto text-primary mb-2" />
+                      <h3 className="text-lg font-semibold">Reset Password</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Enter your email and we'll send you a link to reset your password
+                      </p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reset-email">Email</Label>
+                      <Input
+                        id="reset-email"
+                        name="email"
+                        type="email"
+                        placeholder="you@example.com"
+                        required
+                        disabled={isLoading}
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <Button 
+                        type="button" 
+                        className="bg-background hover:bg-background/80 border border-border"
+                        onClick={() => setIsForgotPasswordMode(false)}
+                        disabled={isLoading}
+                      >
+                        Cancel
+                      </Button>
+                      <Button 
+                        type="submit" 
+                        className="bg-gradient-primary hover:opacity-90 transition-smooth"
+                        disabled={isLoading}
+                      >
+                        {isLoading ? 'Sending...' : 'Send Link'}
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </TabsContent>
               
               <TabsContent value="signup">
