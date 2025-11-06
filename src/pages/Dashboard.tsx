@@ -9,7 +9,9 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download, Send, FileSignature, Bell, X } from "lucide-react";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download, Send, FileSignature, Bell, X, Info } from "lucide-react";
+import PDFViewer from '../components/PDFViewer';
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 
@@ -26,11 +28,12 @@ interface UserProfile {
 interface Document {
   id: string;
   title: string;
-  file_name: string;
   file_path: string;
-  status: string;
   created_at: string;
   updated_at: string;
+  status: string;
+  created_by: string;
+  previewUrl?: string; // For document preview functionality
 }
 
 const Dashboard = () => {
@@ -48,6 +51,13 @@ const Dashboard = () => {
   const [certificateModalOpen, setCertificateModalOpen] = useState<boolean>(false);
   const [selectedCertificate, setSelectedCertificate] = useState<any>(null);
   const [verifying, setVerifying] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [previewModalOpen, setPreviewModalOpen] = useState<boolean>(false);
+  const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
+  const [confirmationDialogOpen, setConfirmationDialogOpen] = useState(false);
+  const [confirmationAction, setConfirmationAction] = useState<(() => void) | null>(null);
+  const [confirmationContent, setConfirmationContent] = useState({ title: '', description: '' });
 
   useEffect(() => {
     if (user) {
@@ -350,6 +360,32 @@ const Dashboard = () => {
     }
   };
 
+  // Handle document preview
+  const handlePreviewDocument = async (doc: Document) => {
+    try {
+      setSelectedDocument(doc);
+      
+      // Generate a signed URL for the document
+      const { data: { signedUrl }, error } = await supabase
+        .storage
+        .from('documents')
+        .createSignedUrl(doc.file_path, 60); // 60 seconds expiry
+
+      if (error) {
+        console.error('Error generating signed URL:', error);
+        toast({ title: "Failed to generate preview.", variant: "destructive" });
+        return;
+      }
+
+      // Set document URL for preview
+      setSelectedDocument({ ...doc, previewUrl: signedUrl });
+      setPreviewModalOpen(true);
+    } catch (error) {
+      console.error('Error preparing document preview:', error);
+      toast({ title: "Failed to prepare document preview.", variant: "destructive" });
+    }
+  };
+
   const handleVerifyCertificate = async () => {
     if (!selectedCertificate) return;
 
@@ -448,6 +484,7 @@ const Dashboard = () => {
             <nav className="hidden md:flex space-x-6">
               <Link to="/dashboard" className="text-foreground font-medium">Dashboard</Link>
               <Link to="/upload" className="text-muted-foreground hover:text-foreground transition-smooth">Upload</Link>
+              <Link to="/billing" className="text-muted-foreground hover:text-foreground transition-smooth">Billing</Link>
             </nav>
           </div>
           <div className="flex items-center space-x-4">
@@ -593,8 +630,53 @@ const Dashboard = () => {
               </Button>
             </div>
             
+            {/* Search and Filter Controls */}
+            <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
+              <div className="relative w-full md:w-64">
+                <Input
+                  type="text"
+                  placeholder="Search documents..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+                <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8"/>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                  </svg>
+                </div>
+              </div>
+              
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full md:w-40">
+                  <SelectValue placeholder="Filter by status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="sent">Sent</SelectItem>
+                  <SelectItem value="draft">Draft</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
             <div className="space-y-4">
-              {documents.map((doc) => (
+                {documents
+                  .filter(doc => {
+                    // Apply status filter
+                    const statusMatch = statusFilter === 'all' || doc.status === statusFilter;
+                    
+                    // Apply search filter
+                    const searchLower = searchQuery.toLowerCase();
+                    const searchMatch = 
+                      !searchQuery || 
+                      doc.title.toLowerCase().includes(searchLower) ||
+                      doc.file_name.toLowerCase().includes(searchLower);
+                    
+                    return statusMatch && searchMatch;
+                  })
+                  .map((doc) => (
                 <Card key={doc.id} className="bg-gradient-card shadow-card">
                   <CardContent className="flex items-center justify-between p-6">
                     <div className="flex items-center space-x-4">
@@ -626,6 +708,14 @@ const Dashboard = () => {
                       <Button 
                         variant="outline" 
                         size="sm"
+                        onClick={() => handlePreviewDocument(doc)}
+                      >
+                        <FileText className="w-4 h-4 mr-2" />
+                        Preview
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm"
                         onClick={() => handleDownloadDocument(doc)}
                       >
                         <Download className="w-4 h-4 mr-2" />
@@ -654,20 +744,58 @@ const Dashboard = () => {
                 </Card>
               ))}
               
-              {documents.length === 0 && (
+              {(
+                documents
+                  .filter(doc => {
+                    const statusMatch = statusFilter === 'all' || doc.status === statusFilter;
+                    const searchLower = searchQuery.toLowerCase();
+                    const searchMatch = 
+                      !searchQuery || 
+                      doc.title.toLowerCase().includes(searchLower) ||
+                      doc.file_name.toLowerCase().includes(searchLower);
+                    return statusMatch && searchMatch;
+                  })
+                  .length === 0
+              ) && (
                 <Card className="bg-gradient-card shadow-card">
                   <CardContent className="text-center py-12">
-                    <Upload className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-foreground mb-2">No documents yet</h3>
-                    <p className="text-muted-foreground mb-4">
-                      Upload your first document to get started with digital signatures
-                    </p>
-                    <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
-                      <Link to="/upload">
-                        <Plus className="w-4 h-4 mr-2" />
-                        Upload Document
-                      </Link>
-                    </Button>
+                    {documents.length === 0 ? (
+                      <> 
+                        <Upload className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                        <h3 className="text-lg font-medium text-foreground mb-2">No documents yet</h3>
+                        <p className="text-muted-foreground mb-4">
+                          Upload your first document to get started with digital signatures
+                        </p>
+                        <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
+                          <Link to="/upload">
+                            <Plus className="w-4 h-4 mr-2" />
+                            Upload Document
+                          </Link>
+                        </Button>
+                      </>
+                    ) : (
+                      <> 
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground mx-auto mb-4">
+                          <circle cx="11" cy="11" r="8"/>
+                          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                          <line x1="11" y1="8" x2="11" y2="11"/>
+                          <line x1="8" y1="11" x2="11" y2="11"/>
+                        </svg>
+                        <h3 className="text-lg font-medium text-foreground mb-2">No matching documents</h3>
+                        <p className="text-muted-foreground mb-4">
+                          No documents match your current search and filter criteria.
+                        </p>
+                        <Button 
+                          variant="outline"
+                          onClick={() => {
+                            setSearchQuery('');
+                            setStatusFilter('all');
+                          }}
+                        >
+                          Clear Filters
+                        </Button>
+                      </>
+                    )}
                   </CardContent>
                 </Card>
               )}
@@ -947,6 +1075,37 @@ const Dashboard = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Document Preview Modal */}
+      <Dialog open={previewModalOpen} onOpenChange={setPreviewModalOpen}>
+        <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Document Preview</DialogTitle>
+            <DialogDescription>
+              {selectedDocument?.title || 'Previewing document'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            {selectedDocument && selectedDocument.previewUrl ? (
+              <PDFViewer 
+                pdfUrl={selectedDocument.previewUrl} 
+                fields={[]} 
+                onFieldsChange={() => {}} 
+                isEditing={false} 
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center h-64 text-center">
+                <Info className="h-12 w-12 text-muted-foreground mb-4" />
+                <h3 className="text-lg font-medium">Loading Document Preview</h3>
+                <p className="text-muted-foreground mt-2">
+                  Please wait while we prepare your document for preview.
+                </p>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 };

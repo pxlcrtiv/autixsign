@@ -1,13 +1,17 @@
-import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { Resend } from "npm:resend@2.0.0";
+import { createClient } from '@supabase/supabase-js';
+import { Resend } from 'resend';
+
+// Initialize environment variables
+const SUPABASE_URL = process.env.SUPABASE_URL!;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-serve(async (req) => {
+export default async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -32,9 +36,25 @@ serve(async (req) => {
       throw new Error("Unauthorized");
     }
 
-    const { documentId, title, message, recipients, expiresAt } = await req.json();
+    const { documentId, title, message, recipients, expiresAt, watermark } = await req.json();
 
     console.log("Creating signature request for document:", documentId);
+
+    // Update document with watermark settings if provided
+    if (watermark && watermark.enabled) {
+      const { error: updateDocError } = await supabaseClient
+        .from("documents")
+        .update({
+          watermark_enabled: true,
+          watermark_text: watermark.text,
+          watermark_type: watermark.type
+        })
+        .eq("id", documentId);
+
+      if (updateDocError) {
+        console.warn("Warning: Failed to update document with watermark settings:", updateDocError);
+      }
+    }
 
     // Create signature request
     const { data: signatureRequest, error: requestError } = await supabaseClient
@@ -58,7 +78,7 @@ serve(async (req) => {
     console.log("Signature request created:", signatureRequest.id);
 
     // Create recipients and send emails
-    const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
+    const resend = new Resend(RESEND_API_KEY);
     const recipientPromises = recipients.map(async (recipient: any, index: number) => {
       const token = crypto.randomUUID();
 

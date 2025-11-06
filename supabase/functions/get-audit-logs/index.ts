@@ -26,6 +26,14 @@ const handler = async (req: Request) => {
 
     // Get audit logs for a specific signature request
     if (pathname === '/request-logs') {
+      const authHeader = req.headers.get('Authorization');
+      if (!authHeader) {
+        return new Response(
+          JSON.stringify({ error: 'Authorization header is required' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
       const body = await req.json();
       const { signatureRequestId } = body;
 
@@ -33,6 +41,15 @@ const handler = async (req: Request) => {
         return new Response(
           JSON.stringify({ error: 'signatureRequestId is required' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Verify the user has access to this signature request
+      const hasAccess = await verifyUserAccessToSignatureRequest(signatureRequestId, req.headers.get('Authorization'));
+      if (!hasAccess) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized access to signature request' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -47,6 +64,14 @@ const handler = async (req: Request) => {
 
     // Get detailed audit log by ID
     if (pathname === '/log-detail') {
+      const authHeader = req.headers.get('Authorization');
+      if (!authHeader) {
+        return new Response(
+          JSON.stringify({ error: 'Authorization header is required' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
       const body = await req.json();
       const { logId } = body;
 
@@ -54,6 +79,28 @@ const handler = async (req: Request) => {
         return new Response(
           JSON.stringify({ error: 'logId is required' }),
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Verify the user has access to the signature request associated with this log
+      const { data: log, error: logError } = await supabaseClient
+        .from('audit_logs')
+        .select('signature_request_id')
+        .eq('id', logId)
+        .single();
+
+      if (logError || !log) {
+        return new Response(
+          JSON.stringify({ error: 'Log not found' }),
+          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      const hasAccess = await verifyUserAccessToSignatureRequest(log.signature_request_id, req.headers.get('Authorization'));
+      if (!hasAccess) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized access to audit log' }),
+          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -86,6 +133,63 @@ const handler = async (req: Request) => {
     );
   }
 };
+
+// Verify user access to a signature request
+async function verifyUserAccessToSignatureRequest(signatureRequestId: string, authHeader: string | null) {
+  if (!authHeader) {
+    return false;
+  }
+
+  // Get the authenticated user
+  const authBearer = authHeader.replace('Bearer ', '');
+  const { data: { user }, error: userError } = await supabaseClient.auth.getUser(authBearer);
+
+  if (userError || !user) {
+    return false;
+  }
+
+  // Check if user is the sender of the request or a recipient
+  const { data: request, error: requestError } = await supabaseClient
+    .from('signature_requests')
+    .select('sender_id')
+    .eq('id', signatureRequestId)
+    .single();
+
+  if (requestError || !request) {
+    return false;
+  }
+
+  // User has access if they are the sender
+  if (request.sender_id === user.id) {
+    return true;
+  }
+
+  // Check if user is a recipient of the signature request
+  const { data: recipient, error: recipientError } = await supabaseClient
+    .from('signature_recipients')
+    .select('id')
+    .eq('signature_request_id', signatureRequestId)
+    .eq('user_id', user.id)
+    .single();
+
+  if (!recipientError && recipient) {
+    return true;
+  }
+
+  // Check if user is an admin
+  const { data: userRole, error: roleError } = await supabaseClient
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', user.id)
+    .eq('role', 'admin')
+    .single();
+
+  if (!roleError && userRole) {
+    return true;
+  }
+
+  return false;
+}
 
 // Get all audit logs for a specific signature request
 async function getAuditLogsForRequest(signatureRequestId: string) {

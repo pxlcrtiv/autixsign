@@ -1,73 +1,113 @@
-# Welcome to your Lovable project
+# AutoSign - Complete DocuSign Implementation
 
-## Project info
+## 🌟 Project Overview
+AutoSign is a feature-complete electronic signature platform built with modern web technologies. It enables users to securely send, sign, and manage documents online with a user-friendly interface and robust security features.
 
-**URL**: https://lovable.dev/projects/b66a47f3-2ac4-45b0-8ee9-b9462d2f70d1
+## 🚀 Getting Started
 
-## How can I edit this code?
+### Prerequisites
+- Bun (package manager)
+- Supabase account
+- Node.js
 
-There are several ways of editing your application.
+### Installation
+1. Clone the repository
+2. Install dependencies:
+   ```bash
+   bun install
+   ```
+3. Configure environment variables in `.env` file
+4. Start development server:
+   ```bash
+   bun run dev
+   ```
+5. Build for production:
+   ```bash
+   bun run build
+   ```
 
-**Use Lovable**
+## 📁 Project Structure
 
-Simply visit the [Lovable Project](https://lovable.dev/projects/b66a47f3-2ac4-45b0-8ee9-b9462d2f70d1) and start prompting.
-
-Changes made via Lovable will be committed automatically to this repo.
-
-**Use your preferred IDE**
-
-If you want to work locally using your own IDE, you can clone this repo and push changes. Pushed changes will also be reflected in Lovable.
-
-The only requirement is having Node.js & npm installed - [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating)
-
-Follow these steps:
-
-```sh
-# Step 1: Clone the repository using the project's Git URL.
-git clone <YOUR_GIT_URL>
-
-# Step 2: Navigate to the project directory.
-cd <YOUR_PROJECT_NAME>
-
-# Step 3: Install the necessary dependencies.
-npm i
-
-# Step 4: Start the development server with auto-reloading and an instant preview.
-npm run dev
+```
+├── src/                  # Source code
+│   ├── App.tsx           # Main application component
+│   ├── components/       # Reusable UI components
+│   ├── pages/            # Application pages
+│   └── integrations/     # External service integrations
+├── supabase/             # Supabase configuration and functions
+│   ├── functions/        # Edge Functions
+│   └── migrations/       # Database migrations
+└── docs/                 # Project documentation
 ```
 
-**Edit a file directly in GitHub**
+## 📚 Documentation
 
-- Navigate to the desired file(s).
-- Click the "Edit" button (pencil icon) at the top right of the file view.
-- Make your changes and commit the changes.
+### Versioned Documentation
+To maintain a clear history of project planning and progress, we use a versioned documentation system:
 
-**Use GitHub Codespaces**
+- **Implementation Plans**:
+  - `IMPLEMENTATION_PLAN.md` - Symlink to the latest version (currently v1.1)
+  - `IMPLEMENTATION_PLAN_v1.0.md` - Initial implementation plan
+  - `IMPLEMENTATION_PLAN_v1.1.md` - Updated plan with completed features and refined tasks
 
-- Navigate to the main page of your repository.
-- Click on the "Code" button (green button) near the top right.
-- Select the "Codespaces" tab.
-- Click on "New codespace" to launch a new Codespace environment.
-- Edit files directly within the Codespace and commit and push your changes once you're done.
+- **Project Audits**:
+  - `PROJECT_AUDIT.md` - Symlink to the latest version (currently v1.1)
+  - `PROJECT_AUDIT_v1.0.md` - Initial project audit
+  - `PROJECT_AUDIT_v1.1.md` - Comprehensive audit with detailed implementation status
 
-## What technologies are used for this project?
+### Additional Documentation
+- `FEATURE_DOCUMENTATION.md` - Detailed documentation of all features
+- `TODO.md` - Task tracking
+- `IMPLEMENTATION_STATUS.md` - Current implementation status overview
 
-This project is built with:
+## 🛠️ Tech Stack
+- **Frontend**: React, TypeScript, Vite, Tailwind CSS
+- **Backend**: Supabase (PostgreSQL, Edge Functions, Storage)
+- **Authentication**: Supabase Auth with JWT
+- **Email Service**: Resend
+- **Build Tool**: Vite
+- **Package Manager**: Bun
 
-- Vite
-- TypeScript
-- React
-- shadcn-ui
-- Tailwind CSS
+## ✅ Core Features
+- **Document Management**: Upload, preview, and manage documents
+- **Electronic Signatures**: Draw, type, or upload signatures
+- **Signature Requests**: Send documents to multiple recipients
+- **Role Assignment**: Assign signer, approver, or CC roles
+- **Templates**: Create and use reusable document templates
+- **Audit Trails**: Complete history of all document activities
+- **Legal Compliance**: Timestamping and certificate generation
+- **User Management**: Role-based access control
+- **Notifications**: Email notifications for document status changes
+- **Billing & Payments**: Integrated Paystack payment gateway with subscription management
+- **Subscription Management**: Full subscription lifecycle with cancellation, renewal, and plan switching
 
-## How can I deploy this project?
+## 🔒 Security Features
+- **Row Level Security**: Implemented on all database tables
+- **Token-based Authentication**: Secure public access to signing pages
+- **Signature Validation**: Cryptographic verification of signatures
+- **Audit Logging**: Comprehensive activity tracking
+- **JWT Verification**: For authenticated routes
+- **Secure Storage**: Encrypted document storage with access controls
 
-Simply open [Lovable](https://lovable.dev/projects/b66a47f3-2ac4-45b0-8ee9-b9462d2f70d1) and click on Share -> Publish.
+## 🚧 Development Status
+The project is currently in the final stages of development, with all core functionality implemented. Remaining tasks focus on advanced features, accessibility improvements, and thorough testing before production deployment.
 
-## Can I connect a custom domain to my Lovable project?
+For detailed information on completed features and remaining tasks, please refer to the latest implementation plan and project audit documents.
 
-Yes, you can!
+## 🤝 Contributing
+Contributions to AutoSign are welcome. Please refer to the implementation plan and project audit for areas where help is needed.
 
-To connect a domain, navigate to Project > Settings > Domains and click Connect Domain.
+## 📅 Project Timeline
+- **v1.0**: Initial release with core signing functionality
+- **v1.1**: Enhanced features and improved security
+- **Future Releases**: Advanced admin features, integrations, and performance optimizations
 
-Read more here: [Setting up a custom domain](https://docs.lovable.dev/features/custom-domain#custom-domain)
+## 💡 Project Philosophy
+AutoSign is built on the principles of clarity, efficiency, adaptability, and security. The goal is to provide a reliable and user-friendly electronic signature solution that meets the needs of individuals and businesses while maintaining the highest standards of security and compliance.
+
+## 📞 Support
+For questions or support, please contact the development team.
+
+---
+
+Last Updated: 2025-10-24

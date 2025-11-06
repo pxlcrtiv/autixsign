@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "../_shared/verifyPaystackSignature.ts": "./_shared/verifyPaystackSignature.ts"
+  }
+}

@@ -16,6 +16,7 @@ export default function SigningPage() {
   const [recipientData, setRecipientData] = useState<any>(null);
   const [documentUrl, setDocumentUrl] = useState("");
   const [showSignaturePad, setShowSignaturePad] = useState(false);
+  const [declineDialogOpen, setDeclineDialogOpen] = useState(false);
 
   useEffect(() => {
     fetchSigningData();
@@ -93,8 +94,6 @@ export default function SigningPage() {
   };
 
   const handleDecline = async () => {
-    if (!confirm("Are you sure you want to decline this signature request?")) return;
-
     try {
       const { error } = await supabase
         .from("signature_recipients")
@@ -202,7 +201,7 @@ export default function SigningPage() {
                 <Button onClick={handleSign} className="flex-1" disabled={signing}>
                   Sign Document
                 </Button>
-                <Button onClick={handleDecline} variant="outline">
+                <Button onClick={() => setDeclineDialogOpen(true)} variant="outline">
                   Decline
                 </Button>
               </div>
@@ -210,6 +209,25 @@ export default function SigningPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={declineDialogOpen} onOpenChange={setDeclineDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Decline Signature Request</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to decline this signature request? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeclineDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleDecline}>
+              Decline
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

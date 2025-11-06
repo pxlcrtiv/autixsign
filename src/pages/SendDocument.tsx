@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle, FileSignature, FileText } from "lucide-react";
+import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle, FileSignature, FileText, Lock } from "lucide-react";
 
 interface Recipient {
   id: string;
@@ -37,6 +37,8 @@ export default function SendDocument() {
   const [emailErrors, setEmailErrors] = useState<Record<number, boolean>>({});
   const [showEmailHints, setShowEmailHints] = useState(false);
   const [documentInfo, setDocumentInfo] = useState<any>(null);
+  const [watermarkEnabled, setWatermarkEnabled] = useState<boolean>(false);
+  const [watermarkText, setWatermarkText] = useState<string>('Confidential - Draft');
 
   useEffect(() => {
     fetchDocuments();
@@ -206,6 +208,11 @@ export default function SendDocument() {
           message,
           recipients: recipients.map(r => ({ name: r.name, email: r.email, role: r.role })),
           expiresAt: expiresAt || null,
+          watermark: {
+            enabled: watermarkEnabled,
+            text: watermarkText,
+            type: 'text'
+          }
         },
       });
 
@@ -360,6 +367,51 @@ export default function SendDocument() {
               <p className="text-xs text-muted-foreground">If not specified, the request will remain active indefinitely</p>
             </div>
 
+            {/* Watermark Settings */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-primary" />
+                  <Label className="text-sm font-medium">Document Watermark</Label>
+                </div>
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <HelpCircle className="h-4 w-4 text-muted-foreground cursor-help" />
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>Add a visible watermark to the document for security purposes</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-sm">Enable Watermark</Label>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setWatermarkEnabled(!watermarkEnabled)}
+                    className={`w-12 ${watermarkEnabled ? 'bg-primary text-white border-primary' : 'bg-transparent'}`}
+                  >
+                    {watermarkEnabled ? 'On' : 'Off'}
+                  </Button>
+                </div>
+                {watermarkEnabled && (
+                  <div className="space-y-1">
+                    <Label htmlFor="watermark-text" className="text-sm">Watermark Text</Label>
+                    <Input
+                      id="watermark-text"
+                      value={watermarkText}
+                      onChange={(e) => setWatermarkText(e.target.value)}
+                      placeholder="e.g., Confidential or Draft"
+                      className="border-shadow-sm transition-all duration-200 focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* Recipients Section */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -406,8 +458,9 @@ export default function SendDocument() {
                       <div className="flex-1 space-y-4">
                         {/* Recipient Name */}
                         <div>
-                          <Label className="text-sm font-medium">Name</Label>
+                          <Label htmlFor={`recipient-name-${recipient.id}`} className="text-sm font-medium">Name</Label>
                           <Input
+                            id={`recipient-name-${recipient.id}`}
                             value={recipient.name}
                             onChange={(e) =>
                               updateRecipient(index, "name", e.target.value)
@@ -419,9 +472,10 @@ export default function SendDocument() {
 
                         {/* Recipient Email with Validation */}
                         <div>
-                          <Label className="text-sm font-medium">Email</Label>
+                          <Label htmlFor={`recipient-email-${recipient.id}`} className="text-sm font-medium">Email</Label>
                           <div className="relative">
                             <Input
+                              id={`recipient-email-${recipient.id}`}
                               type="email"
                               value={recipient.email}
                               onChange={(e) =>
@@ -429,19 +483,11 @@ export default function SendDocument() {
                               }
                               placeholder="john@example.com"
                               className={`border-shadow-sm transition-all duration-200 focus:ring-2 ${emailErrors[index] ? 'border-destructive focus:ring-destructive/20' : 'focus:ring-primary/20'}`}
+                              aria-describedby={emailErrors[index] ? `email-error-${recipient.id}` : undefined}
                             />
                             {emailErrors[index] && (
                               <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                                <TooltipProvider>
-                                  <Tooltip>
-                                    <TooltipTrigger asChild>
-                                      <AlertCircle className="h-4 w-4 text-destructive cursor-help" />
-                                    </TooltipTrigger>
-                                    <TooltipContent className="bg-destructive">
-                                      <p className="text-destructive-foreground">Invalid email address</p>
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </TooltipProvider>
+                                <AlertCircle className="h-4 w-4 text-destructive" />
                               </div>
                             )}
                             {recipient.email && !emailErrors[index] && (
@@ -450,6 +496,11 @@ export default function SendDocument() {
                               </div>
                             )}
                           </div>
+                          {emailErrors[index] && (
+                            <p id={`email-error-${recipient.id}`} className="text-sm text-destructive mt-1">
+                              Please enter a valid email address.
+                            </p>
+                          )}
                         </div>
 
                         {/* Recipient Role with Tooltips */}

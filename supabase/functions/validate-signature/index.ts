@@ -27,7 +27,10 @@ const supabaseAdmin = createClient(
 
 // Generate a cryptographic hash for a signature
 const generateSignatureHash = (signatureData: string, documentHash: string, timestamp: string) => {
-  const hmac = crypto.createHmac('sha256', process.env.SIGNATURE_SECRET || 'default-secret-key');
+  if (!process.env.SIGNATURE_SECRET) {
+  throw new Error('SIGNATURE_SECRET environment variable is required');
+}
+const hmac = crypto.createHmac('sha256', process.env.SIGNATURE_SECRET);
   hmac.update(signatureData + documentHash + timestamp);
   return hmac.digest('hex');
 };

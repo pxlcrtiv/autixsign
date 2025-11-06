@@ -1,0 +1,122 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x]
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: latest
+    
+    - name: Setup Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'bun'
+    
+    - name: Install dependencies
+      run: bun install
+    
+    - name: Run linter
+      run: bun run lint
+    
+    - name: Run type checking
+      run: bun run type-check
+      # Assuming we have a type-check script, or we can run tsc directly
+      continue-on-error: true
+    
+    - name: Run tests
+      run: bun run test:run
+    
+    - name: Run build
+      run: bun run build
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      
+    - name: Install dependencies
+      run: bun install
+      
+    - name: Run security audit
+      run: bun audit
+
+  deploy-staging:
+    needs: [test, security-audit]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/develop'
+    
+    environment: staging
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      
+    - name: Install dependencies
+      run: bun install
+    
+    - name: Build for staging
+      run: bun run build
+      env:
+        VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+        VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+    
+    - name: Deploy to staging
+      run: |
+        # Add deployment steps here based on your hosting provider
+        echo "Deploying to staging environment..."
+
+  deploy-production:
+    needs: [test, security-audit]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    environment: production
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2
+      
+    - name: Install dependencies
+      run: bun install
+    
+    - name: Build for production
+      run: bun run build
+      env:
+        VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+        VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+    
+    - name: Run production tests
+      run: bun run test:run
+    
+    - name: Deploy to production
+      run: |
+        # Add deployment steps here based on your hosting provider
+        echo "Deploying to production environment..."
+    
+    - name: Notify deployment
+      run: |
+        # Add notification steps here (e.g., Slack, email)
+        echo "Production deployment completed"

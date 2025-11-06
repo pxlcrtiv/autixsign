@@ -7,12 +7,63 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Rate limiting store
+const rateLimitStore = new Map();
+
+// Rate limiting check
+async function checkRateLimit(clientIp: string) {
+  const key = `complete-signature:${clientIp}`;
+  const now = Date.now();
+  
+  // Get current rate limit data
+  const current = rateLimitStore.get(key) || { count: 0, resetTime: now + 60000 }; // 1 minute window
+  
+  // Check if reset time has passed
+  if (now > current.resetTime) {
+    current.count = 0;
+    current.resetTime = now + 60000; // Reset to 1 minute from now
+  }
+  
+  // Increment count
+  current.count++;
+  
+  // Store updated rate limit data
+  rateLimitStore.set(key, current);
+  
+  // Define limits (10 requests per minute per IP)
+  const maxRequests = 10;
+  
+  return {
+    allowed: current.count <= maxRequests,
+    count: current.count,
+    remaining: Math.max(0, maxRequests - current.count),
+    resetTime: current.resetTime
+  };
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
+    // Get client IP for rate limiting
+    const forwardedFor = req.headers.get("x-forwarded-for");
+    const realIp = req.headers.get("x-real-ip");
+    const clientIp = forwardedFor ? forwardedFor.split(",")[0].trim() : realIp || "unknown";
+
+    // Check rate limiting first
+    const rateLimitResult = await checkRateLimit(clientIp);
+    if (!rateLimitResult.allowed) {
+      return new Response(
+        JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
+        { 
+          status: 429, 
+          headers: { ...corsHeaders, "Content-Type": "application/json" } 
+        }
+      );
+    }
+
     const supabaseClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
@@ -24,19 +75,52 @@ serve(async (req) => {
       }
     );
 
-    const { token, signatureData, signedFields } = await req.json();
+    const { token, signatureData, signedFields, ipAddress, userAgent } = await req.json();
 
     console.log("Processing signature completion for token:", token);
 
     // Get recipient by token
     const { data: recipient, error: recipientError } = await supabaseClient
       .from("signature_recipients")
-      .select("*, signature_requests(*)")
+      .select("*")
       .eq("token", token)
       .single();
 
     if (recipientError || !recipient) {
-      throw new Error("Invalid token");
+      return new Response(
+        JSON.stringify({ error: "Invalid token" }),
+        { 
+          status: 400, 
+          headers: { ...corsHeaders, "Content-Type": "application/json" } 
+        }
+      );
+    }
+
+    // Verify that the recipient's signature request hasn't already been completed
+    const { data: signatureRequest, error: requestError } = await supabaseClient
+      .from("signature_requests")
+      .select("status")
+      .eq("id", recipient.signature_request_id)
+      .single();
+
+    if (requestError || !signatureRequest) {
+      return new Response(
+        JSON.stringify({ error: "Invalid request" }),
+        { 
+          status: 400, 
+          headers: { ...corsHeaders, "Content-Type": "application/json" } 
+        }
+      );
+    }
+
+    if (signatureRequest.status === "completed") {
+      return new Response(
+        JSON.stringify({ error: "Request already completed" }),
+        { 
+          status: 400, 
+          headers: { ...corsHeaders, "Content-Type": "application/json" } 
+        }
+      );
     }
 
     // Update recipient status
@@ -45,13 +129,20 @@ serve(async (req) => {
       .update({
         status: "signed",
         signed_at: new Date().toISOString(),
-        ip_address: req.headers.get("x-forwarded-for") || "unknown",
+        ip_address: ipAddress || req.headers.get("x-forwarded-for") || "unknown",
+        user_agent: userAgent || req.headers.get("user-agent") || "unknown",
       })
       .eq("id", recipient.id);
 
     if (updateError) {
       console.error("Error updating recipient:", updateError);
-      throw updateError;
+      return new Response(
+        JSON.stringify({ error: "Failed to update recipient status" }),
+        { 
+          status: 500, 
+          headers: { ...corsHeaders, "Content-Type": "application/json" } 
+        }
+      );
     }
 
     // Update signature fields with values
@@ -61,31 +152,49 @@ serve(async (req) => {
           .from("signature_fields")
           .update({ value: field.value })
           .eq("id", field.id)
+          .eq("recipient_id", recipient.id) // Ensure only recipient can update their own fields
       );
-      await Promise.all(fieldUpdates);
+      const results = await Promise.all(fieldUpdates.map(p => p.then(res => res).catch(err => err)));
+      
+      // Check for errors
+      const errors = results.filter(res => res.error);
+      if (errors.length > 0) {
+        console.error("Error updating signature fields:", errors);
+      }
     }
 
     // Create or update signature record with cryptographic verification
     const documentHash = crypto.createHash('sha256');
-    documentHash.update(recipient.signature_requests.document_id);
+    documentHash.update(recipient.signature_request_id);
     const documentHashHex = documentHash.digest('hex');
 
     // Create signature record
     const { data: dbSignature, error: signatureError } = await supabaseClient
       .from('signatures')
       .upsert({
-        document_id: recipient.signature_requests.document_id,
+        document_id: recipient.signature_request_id, // Using signature_request_id as document_id for this function
         signer_name: recipient.name,
         signer_email: recipient.email,
         signature_data: signatureData,
         signed_at: new Date().toISOString(),
-        status: 'completed'
+        status: 'completed',
+        ip_address: ipAddress || req.headers.get("x-forwarded-for") || "unknown",
+        user_agent: userAgent || req.headers.get("user-agent") || "unknown",
+      }, {
+        onConflict: 'signer_email,document_id'  // Update if conflict exists
       })
       .select()
       .single();
 
     if (signatureError) {
       console.error('Error creating signature record:', signatureError);
+      return new Response(
+        JSON.stringify({ error: "Failed to create signature record" }),
+        { 
+          status: 500, 
+          headers: { ...corsHeaders, "Content-Type": "application/json" } 
+        }
+      );
     }
 
     // Create verification record using the validate-signature function
@@ -102,7 +211,7 @@ serve(async (req) => {
             body: JSON.stringify({
               signatureId: dbSignature.id,
               signatureData: signatureData,
-              documentPath: recipient.signature_requests.document_id
+              documentPath: recipient.signature_request_id
             })
           }
         );
@@ -144,24 +253,39 @@ serve(async (req) => {
     }
 
     // Check if all recipients have signed
-    const { data: allRecipients } = await supabaseClient
+    const { data: allRecipients, error: allRecipientsError } = await supabaseClient
       .from("signature_recipients")
       .select("status")
       .eq("signature_request_id", recipient.signature_request_id);
 
-    const allSigned = allRecipients?.every((r) => r.status === "signed");
+    if (allRecipientsError) {
+      console.error("Error getting recipients:", allRecipientsError);
+      return new Response(
+        JSON.stringify({ error: "Failed to get recipients" }),
+        { 
+          status: 500, 
+          headers: { ...corsHeaders, "Content-Type": "application/json" } 
+        }
+      );
+    }
+
+    const allSigned = allRecipients && allRecipients.length > 0 && allRecipients.every((r: any) => r.status === "signed");
 
     if (allSigned) {
       const now = new Date().toISOString();
       
       // Update signature request as completed
-      await supabaseClient
+      const { error: requestUpdateError } = await supabaseClient
         .from("signature_requests")
         .update({
           status: "completed",
           completed_at: now,
         })
         .eq("id", recipient.signature_request_id);
+
+      if (requestUpdateError) {
+        console.error("Error updating request:", requestUpdateError);
+      }
 
       console.log("All signatures completed for request:", recipient.signature_request_id);
 
@@ -176,7 +300,7 @@ serve(async (req) => {
               'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
             },
             body: JSON.stringify({
-              documentId: recipient.signature_requests.document_id
+              documentId: recipient.signature_request_id // using signature_request_id as document id
             })
           }
         );
@@ -203,7 +327,7 @@ serve(async (req) => {
               'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
             },
             body: JSON.stringify({
-              documentId: recipient.signature_requests.document_id
+              documentId: recipient.signature_request_id // using signature_request_id as document id
             })
           }
         );
@@ -228,9 +352,11 @@ serve(async (req) => {
       details: {
         recipient_email: recipient.email,
         recipient_name: recipient.name,
+        ip_address: ipAddress || req.headers.get("x-forwarded-for") || "unknown",
+        user_agent: userAgent || req.headers.get("user-agent") || "unknown",
       },
-      ip_address: req.headers.get("x-forwarded-for") || "unknown",
-      user_agent: req.headers.get("user-agent") || "unknown",
+      ip_address: ipAddress || req.headers.get("x-forwarded-for") || "unknown",
+      user_agent: userAgent || req.headers.get("user-agent") || "unknown",
     });
 
     return new Response(

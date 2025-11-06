@@ -12,6 +12,8 @@ import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+
 interface AdminStats {
   totalUsers: number;
   totalDocuments: number;
@@ -31,8 +33,19 @@ interface AuditLog {
   action_category?: string;
 }
 
+interface DocumentCertificate {
+  id: string;
+  status: string;
+  documentTitle: string;
+  created_at: string;
+  hash: string;
+  type: 'standard' | 'enhanced';
+  verificationLevel?: 'standard' | 'advanced';
+  blockchain_timestamp?: string;
+}
+
 const AdminDashboard = () => {
-  const { user, signOut } = useAuth();
+  const { user, signOut, accessToken } = useAuth();
   const { toast } = useToast();
   const [stats, setStats] = useState<AdminStats>({
     totalUsers: 0,
@@ -54,9 +67,98 @@ const AdminDashboard = () => {
   const [selectedCertificate, setSelectedCertificate] = useState<any>(null);
   const [verifying, setVerifying] = useState(false);
 
+  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [newRole, setNewRole] = useState<string>('');
+  const [isRoleChangeDialogOpen, setIsRoleChangeDialogOpen] = useState(false);
+  const [newSubStatus, setNewSubStatus] = useState<string>('');
+  const [isSubChangeDialogOpen, setIsSubChangeDialogOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('users');
+  const [analyticsData, setAnalyticsData] = useState<any>(null);
+
   useEffect(() => {
     fetchAdminData();
   }, []);
+
+  const handleSubscriptionChange = async () => {
+    if (!selectedUser || !newSubStatus) return;
+
+    try {
+      const { error } = await supabase.functions.invoke('update-subscription-status', {
+        body: { userId: selectedUser.id, newStatus: newSubStatus },
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: 'Subscription Updated',
+        description: `${selectedUser.email}'s subscription has been changed to ${newSubStatus}`,
+      });
+
+      // Update local state
+      setUsers(users.map(u => u.id === selectedUser.id ? { ...u, subscription_status: newSubStatus } : u));
+    } catch (error: any) {
+      toast({
+        title: 'Error updating subscription',
+        description: error.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSubChangeDialogOpen(false);
+      setSelectedUser(null);
+      setNewSubStatus('');
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'analytics' && !analyticsData) {
+      fetchAnalyticsData();
+    }
+  }, [activeTab]);
+
+  const fetchAnalyticsData = async () => {
+    try {
+      const { data, error } = await supabase.functions.invoke('get-analytics-data');
+      if (error) throw error;
+      setAnalyticsData(data);
+    } catch (error: any) {
+      toast({
+        title: 'Failed to load analytics data',
+        description: error.message,
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const handleRoleChange = async () => {
+    if (!selectedUser || !newRole) return;
+
+    try {
+      const { error } = await supabase.functions.invoke('update-user-role', {
+        body: { userId: selectedUser.id, newRole },
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: 'User Role Updated',
+        description: `${selectedUser.email}'s role has been changed to ${newRole}`,
+      });
+
+      // Update local state
+      setUsers(users.map(u => u.id === selectedUser.id ? { ...u, role: newRole } : u));
+    } catch (error: any) {
+      toast({
+        title: 'Error updating role',
+        description: error.message,
+        variant: 'destructive',
+      });
+    } finally {
+      setIsRoleChangeDialogOpen(false);
+      setSelectedUser(null);
+      setNewRole('');
+    }
+  };
+
 
   const fetchAdminData = async () => {
     try {
@@ -72,8 +174,31 @@ const AdminDashboard = () => {
         .select('*')
         .order('created_at', { ascending: false });
 
+      // For each document, get certificate type if it exists
+      const documentsWithCertType = await Promise.all(
+        (documentsData || []).map(async (doc) => {
+          if (doc.status === 'completed') {
+            try {
+              const { data } = await supabase.functions.invoke(
+                'generate-certificate/get-certificate',
+                {
+                  body: { documentId: doc.id }
+                }
+              );
+              
+              if (data && data.success && data.certificate && data.certificate.type) {
+                return { ...doc, certificate_type: data.certificate.type };
+              }
+            } catch (error) {
+              console.error('Error fetching certificate info:', error);
+            }
+          }
+          return doc;
+        })
+      );
+
       setUsers(usersData || []);
-      setDocuments(documentsData || []);
+      setDocuments(documentsWithCertType);
 
       // Calculate stats
       const activeSubscriptions = usersData?.filter(u => u.subscription_status !== 'free').length || 0;
@@ -81,7 +206,7 @@ const AdminDashboard = () => {
 
       setStats({
         totalUsers: usersData?.length || 0,
-        totalDocuments: documentsData?.length || 0,
+        totalDocuments: documentsWithCertType.length,
         activeSubscriptions,
         monthlyRevenue
       });
@@ -120,7 +245,7 @@ const AdminDashboard = () => {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${supabase.auth.session()?.access_token}`
+          'Authorization': `Bearer ${accessToken}`
         }
       });
 
@@ -171,7 +296,8 @@ const AdminDashboard = () => {
       if (error) throw error;
 
       if (data.success && data.certificate) {
-        setSelectedCertificate(data.certificate);
+        // Type assertion to ensure TypeScript knows this is a DocumentCertificate
+        setSelectedCertificate(data.certificate as DocumentCertificate);
         setCertificateModalOpen(true);
       } else {
         toast({
@@ -196,21 +322,41 @@ const AdminDashboard = () => {
 
     try {
       setVerifying(true);
+      
+      // For enhanced certificates, we can pass additional verification options
+      const body = {
+        certificateId: selectedCertificate.id,
+        verificationOptions: selectedCertificate.type === 'enhanced' 
+          ? { detailed: true, checkTimestamp: true } 
+          : undefined
+      };
+      
       const { data, error } = await supabase.functions.invoke(
         'generate-certificate/verify-certificate',
         {
-          body: { certificateId: selectedCertificate.id }
+          body
         }
       );
 
       if (error) throw error;
 
       if (data.success && data.isValid) {
+        // For enhanced certificates, show verification level in the toast
+        const cert = selectedCertificate as DocumentCertificate;
+        const message = cert.type === 'enhanced' && data.verificationLevel 
+          ? `Certificate is valid (${data.verificationLevel} verification)` 
+          : 'The certificate has been successfully verified and is valid';
+          
         toast({
           title: "Certificate verified",
-          description: "The certificate has been successfully verified and is valid",
+          description: message,
           variant: "default"
         });
+        
+        // Update the selected certificate with the latest verification info
+        setSelectedCertificate(prev => 
+          prev ? { ...prev, verificationLevel: data.verificationLevel } : prev
+        );
       } else {
         toast({
           title: "Certificate verification failed",
@@ -285,6 +431,11 @@ const AdminDashboard = () => {
               </div>
               <span className="text-xl font-bold text-foreground">AutoSign Admin</span>
             </Link>
+            <nav className="hidden md:flex space-x-6">
+              <Link to="/admin" className="text-foreground font-medium">Admin</Link>
+              <Link to="/dashboard" className="text-muted-foreground hover:text-foreground transition-smooth">Dashboard</Link>
+              <Link to="/billing" className="text-muted-foreground hover:text-foreground transition-smooth">Billing</Link>
+            </nav>
           </div>
           <div className="flex items-center space-x-4">
             <span className="text-sm text-muted-foreground">Welcome, {user?.email}</span>
@@ -341,7 +492,7 @@ const AdminDashboard = () => {
         </div>
 
         {/* Tabs for different admin views */}
-        <Tabs defaultValue="users" className="space-y-4">
+        <Tabs defaultValue="users" value={activeTab} onValueChange={setActiveTab} className="space-y-4">
           <TabsList>
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
@@ -371,13 +522,40 @@ const AdminDashboard = () => {
                           Joined {new Date(user.created_at).toLocaleDateString()}
                         </div>
                       </div>
-                      <div className="flex items-center space-x-2">
-                        <Badge variant={user.subscription_status === 'free' ? 'secondary' : 'default'}>
-                          {user.subscription_status}
-                        </Badge>
-                        <Badge variant={user.role === 'admin' ? 'destructive' : 'outline'}>
-                          {user.role}
-                        </Badge>
+                      <div className="flex items-center space-x-4">
+                        <Select
+                          value={user.role}
+                          onValueChange={(value) => {
+                            setSelectedUser(user);
+                            setNewRole(value);
+                            setIsRoleChangeDialogOpen(true);
+                          }}
+                        >
+                          <SelectTrigger className="w-[100px]">
+                            <SelectValue placeholder="Role" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="user">User</SelectItem>
+                            <SelectItem value="admin">Admin</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Select
+                          value={user.subscription_status}
+                          onValueChange={(value) => {
+                            setSelectedUser(user);
+                            setNewSubStatus(value);
+                            setIsSubChangeDialogOpen(true);
+                          }}
+                        >
+                          <SelectTrigger className="w-[120px]">
+                            <SelectValue placeholder="Subscription" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="free">Free</SelectItem>
+                            <SelectItem value="premium">Premium</SelectItem>
+                            <SelectItem value="enterprise">Enterprise</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
                   ))}
@@ -422,14 +600,21 @@ const AdminDashboard = () => {
                           {doc.status}
                         </Badge>
                         {doc.status === 'completed' && (
-                          <Button 
-                            variant="default" 
-                            size="sm"
-                            onClick={() => handleViewCertificate(doc.id)}
-                          >
-                            <FileSignature className="w-4 h-4 mr-2" />
-                            Certificate
-                          </Button>
+                          <div className="flex items-center space-x-2">
+                            {doc.certificate_type === 'enhanced' && (
+                              <Badge variant="destructive" className="animate-pulse">
+                                Enhanced
+                              </Badge>
+                            )}
+                            <Button 
+                              variant="default" 
+                              size="sm"
+                              onClick={() => handleViewCertificate(doc.id)}
+                            >
+                              <FileSignature className="w-4 h-4 mr-2" />
+                              Certificate
+                            </Button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -453,23 +638,42 @@ const AdminDashboard = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="space-y-2">
-                    <h4 className="font-medium text-foreground">User Growth</h4>
-                    <div className="text-2xl font-bold text-foreground">+{Math.round(stats.totalUsers * 0.12)}</div>
-                    <p className="text-sm text-muted-foreground">New users this month</p>
+                {!analyticsData ? (
+                  <div className="flex items-center justify-center h-64">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
                   </div>
-                  <div className="space-y-2">
-                    <h4 className="font-medium text-foreground">Document Volume</h4>
-                    <div className="text-2xl font-bold text-foreground">{stats.totalDocuments}</div>
-                    <p className="text-sm text-muted-foreground">Total documents processed</p>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div>
+                      <h4 className="font-medium text-foreground mb-4">User Growth</h4>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <LineChart data={analyticsData.users}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="day" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend />
+                          <Line type="monotone" dataKey="count" stroke="#8884d8" name="New Users" />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div>
+                      <h4 className="font-medium text-foreground mb-4">Document Stats</h4>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <LineChart data={analyticsData.documents}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="day" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend />
+                          <Line type="monotone" dataKey="created" stroke="#82ca9d" name="Created" />
+                          <Line type="monotone" dataKey="signed" stroke="#ffc658" name="Signed" />
+                          <Line type="monotone" dataKey="completed" stroke="#ff8042" name="Completed" />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
-                </div>
-                <div className="pt-4 border-t border-border">
-                  <p className="text-sm text-muted-foreground">
-                    Detailed analytics and reporting features will be implemented in future updates.
-                  </p>
-                </div>
+                )}
               </CardContent>
             </Card>
           </TabsContent>
@@ -628,6 +832,37 @@ const AdminDashboard = () => {
           </TabsContent>
         </Tabs>
 
+        <Dialog open={isSubChangeDialogOpen} onOpenChange={setIsSubChangeDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Confirm Subscription Change</DialogTitle>
+              <DialogDescription>
+                Are you sure you want to change the subscription for <strong>{selectedUser?.email}</strong> to <strong>{newSubStatus}</strong>?
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsSubChangeDialogOpen(false)}>Cancel</Button>
+              <Button onClick={handleSubscriptionChange}>Confirm</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Role Change Confirmation Modal */}
+        <Dialog open={isRoleChangeDialogOpen} onOpenChange={setIsRoleChangeDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Confirm Role Change</DialogTitle>
+              <DialogDescription>
+                Are you sure you want to change the role for <strong>{selectedUser?.email}</strong> to <strong>{newRole}</strong>?
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsRoleChangeDialogOpen(false)}>Cancel</Button>
+              <Button onClick={handleRoleChange}>Confirm</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         {/* Certificate Modal */}
         <Dialog open={certificateModalOpen} onOpenChange={setCertificateModalOpen}>
           <DialogContent className="sm:max-w-xl">
@@ -640,9 +875,16 @@ const AdminDashboard = () => {
             {selectedCertificate && (
               <div className="space-y-6">
                 <div className="space-y-4">
-                  <div className="bg-primary/10 border border-primary/20 rounded-lg p-6 text-center">
-                    <FileSignature className="h-16 w-16 text-primary mx-auto mb-4" />
+                  <div className={`border rounded-lg p-6 text-center ${selectedCertificate.type === 'enhanced' ? 'bg-gradient-to-br from-primary/20 to-destructive/20 border-destructive/30' : 'bg-primary/10 border-primary/20'}`}>
+                    <FileSignature className={`h-16 w-16 mx-auto mb-4 ${selectedCertificate.type === 'enhanced' ? 'text-destructive animate-pulse' : 'text-primary'}`} />
                     <h3 className="text-xl font-bold text-foreground">Certificate Details</h3>
+                    {selectedCertificate.type === 'enhanced' && (
+                      <div className="mt-2">
+                        <Badge variant="destructive" className="animate-pulse">
+                          Enhanced Security Certificate
+                        </Badge>
+                      </div>
+                    )}
                   </div>
                   
                   <div className="space-y-3">
@@ -655,6 +897,21 @@ const AdminDashboard = () => {
                         <Label className="text-sm text-muted-foreground">Status</Label>
                         <Badge variant={selectedCertificate.status === 'active' ? 'default' : 'outline'}>
                           {selectedCertificate.status}
+                        </Badge>
+                      </div>
+                    </div>
+                    
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-sm text-muted-foreground">Certificate Type</Label>
+                        <Badge variant={selectedCertificate.type === 'enhanced' ? 'destructive' : 'secondary'}>
+                          {selectedCertificate.type === 'enhanced' ? 'Enhanced' : 'Standard'}
+                        </Badge>
+                      </div>
+                      <div>
+                        <Label className="text-sm text-muted-foreground">Verification Level</Label>
+                        <Badge variant="outline">
+                          {selectedCertificate.verificationLevel || 'Standard'}
                         </Badge>
                       </div>
                     </div>
@@ -673,6 +930,27 @@ const AdminDashboard = () => {
                       <Label className="text-sm text-muted-foreground">Verification Hash</Label>
                       <p className="font-mono text-sm mt-1 break-all bg-muted rounded p-2">{selectedCertificate.hash}</p>
                     </div>
+                    
+                    {selectedCertificate.type === 'enhanced' && (
+                      <div className="space-y-3">
+                        <div>
+                          <Label className="text-sm text-muted-foreground">Blockchain Timestamp</Label>
+                          <p className="font-medium mt-1">{selectedCertificate.blockchain_timestamp ? new Date(selectedCertificate.blockchain_timestamp).toLocaleString() : 'Not available'}</p>
+                        </div>
+                        
+                        <div>
+                          <Label className="text-sm text-muted-foreground">Enhanced Security Features</Label>
+                          <div className="flex flex-wrap gap-2 mt-1">
+                            <Badge variant="outline">Multi-layer Hash</Badge>
+                            <Badge variant="outline">Timestamp Validation</Badge>
+                            <Badge variant="outline">Digital Signature</Badge>
+                            {selectedCertificate.verificationLevel === 'advanced' && (
+                              <Badge variant="outline">Chain of Custody</Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

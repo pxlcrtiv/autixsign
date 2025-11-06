@@ -1,23 +1,15 @@
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-import { cors } from 'hono/cors';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
-import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
-import { readFile } from 'fs/promises';
-import { join } from 'path';
+import { PDFDocument, rgb, degrees } from 'pdf-lib';
 
-// Initialize server and middleware
-const app = new Hono();
-app.use('*', cors());
+// Initialize environment variables
+const SUPABASE_URL = process.env.SUPABASE_URL!;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 
-// Initialize clients with environment variables
-const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
-);
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+// Initialize clients
+const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+const resend = new Resend(RESEND_API_KEY);
 
 // Email template for completed documents
 const completedEmailTemplate = ({
@@ -164,28 +156,80 @@ async function addSignatureToPdf(
   }
 }
 
+// Function to add watermark to a PDF
+async function addWatermarkToPdf(
+  pdfBytes: Uint8Array,
+  watermarkText: string
+): Promise<Uint8Array> {
+  try {
+    const pdfDoc = await PDFDocument.load(pdfBytes);
+    const pages = pdfDoc.getPages();
+    const font = await pdfDoc.embedFont('Helvetica-Bold');
+    const fontSize = 72;
+
+    for (const page of pages) {
+      const { width, height } = page.getSize();
+      const textWidth = font.widthOfTextAtSize(watermarkText, fontSize);
+      const textHeight = font.heightAtSize(fontSize);
+
+      page.drawText(watermarkText, {
+        x: width / 2 - textWidth / 2,
+        y: height / 2 - textHeight / 2,
+        font,
+        size: fontSize,
+        color: rgb(0.75, 0.75, 0.75),
+        opacity: 0.3,
+        rotate: degrees(-45),
+      });
+    }
+
+    const modifiedPdfBytes = await pdfDoc.save();
+    return modifiedPdfBytes;
+  } catch (error) {
+    console.error('Error adding watermark to PDF:', error);
+    throw new Error('Failed to add watermark to PDF document');
+  }
+}
+
 // Main API endpoint to process PDFs
-app.post('/', async (c) => {
+export default async (req: Request) => {
+  // Handle CORS
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  };
+
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders });
+  }
+
   try {
     // Parse request body
-    const body = await c.req.json();
+    const body = await req.json();
     const { signatureRequestId } = body;
 
     // Validate required parameters
     if (!signatureRequestId) {
-      return c.json({ error: 'signatureRequestId is required' }, 400);
+      return new Response(JSON.stringify({ error: 'signatureRequestId is required' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 400
+      });
     }
 
     // Get signature request details
     const { data: signatureRequest, error: requestError } = await supabase
       .from('signature_requests')
-      .select('id, title, document_path, sender_id, completed_at')
+      .select('id, title, document_path, sender_id, completed_at, document_id')
       .eq('id', signatureRequestId)
       .single();
 
     if (requestError || !signatureRequest) {
       console.error('Failed to fetch signature request:', requestError);
-      return c.json({ error: 'Failed to fetch signature request' }, 404);
+      return new Response(JSON.stringify({ error: 'Failed to fetch signature request' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 404
+      });
     }
 
     // Check if all recipients have signed
@@ -196,16 +240,22 @@ app.post('/', async (c) => {
 
     if (allRecipientsError || !allRecipients || allRecipients.length === 0) {
       console.error('Failed to fetch recipients:', allRecipientsError);
-      return c.json({ error: 'Failed to fetch recipients' }, 500);
+      return new Response(JSON.stringify({ error: 'Failed to fetch recipients' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500
+      });
     }
 
     // Check if there are any unsigned recipients
     const unsignedRecipients = allRecipients.filter(r => !r.signed_at);
     if (unsignedRecipients.length > 0) {
-      return c.json({
+      return new Response(JSON.stringify({
         error: `Cannot process PDF - ${unsignedRecipients.length} recipient(s) have not signed yet`,
         unsignedCount: unsignedRecipients.length
-      }, 400);
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 400
+      });
     }
 
     // Get signature fields to know where to place signatures
@@ -216,7 +266,10 @@ app.post('/', async (c) => {
 
     if (fieldsError) {
       console.error('Failed to fetch signature fields:', fieldsError);
-      return c.json({ error: 'Failed to fetch signature fields' }, 500);
+      return new Response(JSON.stringify({ error: 'Failed to fetch signature fields' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500
+      });
     }
 
     // If already completed, return existing document
@@ -229,10 +282,13 @@ app.post('/', async (c) => {
         .single();
 
       if (!completedDocError && completedDoc?.completed_document_url) {
-        return c.json({
+        return new Response(JSON.stringify({
           success: true,
           message: 'Document already processed',
           completedDocumentUrl: completedDoc.completed_document_url
+        }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          status: 200
         });
       }
     }
@@ -245,6 +301,28 @@ app.post('/', async (c) => {
       );
 
       let processedPdfBytes = originalPdfBytes;
+
+      // Apply watermark if enabled for this document
+      if (signatureRequest.document_id) {
+        const { data: documentData, error: documentError } = await supabase
+          .from('documents')
+          .select('watermark_enabled, watermark_text, watermark_type')
+          .eq('id', signatureRequest.document_id)
+          .single();
+
+        if (!documentError && documentData && documentData.watermark_enabled && documentData.watermark_text) {
+          console.log(`Applying watermark to document: ${documentData.watermark_text}`);
+          try {
+            processedPdfBytes = await addWatermarkToPdf(
+              processedPdfBytes,
+              documentData.watermark_text
+            );
+          } catch (watermarkError) {
+            console.error('Error applying watermark:', watermarkError);
+            // Continue processing without watermark
+          }
+        }
+      }
 
       // Add each signature to the PDF
       for (let i = 0; i < allRecipients.length; i++) {
@@ -340,7 +418,8 @@ app.post('/', async (c) => {
         for (const email of allEmails) {
           try {
             const isSender = email === sender.email;
-            const recipientName = isSender ? sender.full_name || 'Sender' : 'Recipient';
+            const recipientData = allRecipients.find(r => r.email === email);
+            const recipientName = isSender ? sender.full_name || 'Sender' : recipientData?.name || 'Recipient';
             
             await resend.emails.send({
               from: `AutoSign <${process.env.EMAIL_FROM}>`,
@@ -369,31 +448,32 @@ app.post('/', async (c) => {
         user_id: signatureRequest.sender_id,
         details: JSON.stringify({
           recipientCount: allRecipients.length,
-          completedDocumentPath
+          completedDocPath
         })
       });
 
-      return c.json({
+      return new Response(JSON.stringify({
         success: true,
         message: 'Document processed successfully',
         completedDocumentUrl: completedDocUrl,
         recipientCount: allRecipients.length
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 200
       });
 
     } catch (pdfProcessingError) {
       console.error('Error processing PDF:', pdfProcessingError);
-      return c.json({ error: 'Failed to process PDF document' }, 500);
+      return new Response(JSON.stringify({ error: 'Failed to process PDF document' }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500
+      });
     }
-
   } catch (error) {
-    console.error('Error in process-pdf function:', error);
-    return c.json({ error: 'Internal server error' }, 500);
+    console.error('Error processing PDF:', error);
+    return new Response(JSON.stringify({ error: 'Failed to process PDF' }), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 500
+    });
   }
-});
-
-// Health check endpoint
-app.get('/health', (c) => {
-  return c.json({ status: 'ok' });
-});
-
-export default serve(app);
+};

@@ -5,3 +5,12 @@ verify_jwt = true
 
 [functions.complete-signature]
 verify_jwt = false
+
+[functions.paystack-webhook]
+verify_jwt = false
+
+[functions.subscription-checker]
+verify_jwt = false
+
+[functions.update-user-subscription]
+verify_jwt = true

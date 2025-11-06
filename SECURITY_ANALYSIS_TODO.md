@@ -1,0 +1,27 @@
+- [x] SAST Recon on `supabase/functions/complete-signature/index.ts`
+  - [x] Investigate the generation and distribution of `token` to prevent IDOR.
+  - [x] Investigate input validation and sanitization for `signatureData` and `signedFields`.
+    - [x] Investigate where `signatures.signature_data` is read and rendered to check for XSS.
+    - [x] Investigate where `signature_fields.value` is read and rendered to check for XSS.
+  - [x] Investigate authorization mechanisms for callers of the `complete-signature` function.
+- [x] SAST Recon on `supabase/functions/generate-audit-trail/index.ts`
+  - [x] Investigate Broken Access Control (IDOR) to generate audit trails for any `signatureRequestId`.
+- [x] SAST Recon on `supabase/functions/generate-certificate/enhanced-certificate.ts`
+  - [x] Investigate Broken Access Control (IDOR) for generating enhanced certificates.
+  - [x] Investigate input handling for `certificateData` injected into PDF (especially `signer.location_data`).
+  - [x] Investigate `SIGNATURE_SECRET` usage and ensure no default values in production.
+  - [x] Investigate for missing rate limiting.
+- [x] SAST Recon on `supabase/functions/generate-certificate/index.ts`
+  - [ ] Investigate Broken Access Control (IDOR) for generating standard certificates.
+- [ ] SAST Recon on `supabase/functions/get-analytics-data/index.ts`
+- [ ] SAST Recon on `supabase/functions/get-audit-logs/index.ts`
+- [ ] SAST Recon on `supabase/functions/get-latest-signing-token/index.ts`
+- [ ] SAST Recon on `supabase/functions/legal-timestamp/index.ts`
+- [ ] SAST Recon on `supabase/functions/process-pdf/index.ts`
+- [ ] SAST Recon on `supabase/functions/resend-signature-request/index.ts`
+- [ ] SAST Recon on `supabase/functions/send-reminder/index.ts`
+- [ ] SAST Recon on `supabase/functions/send-signature-request/index.ts`
+- [ ] SAST Recon on `supabase/functions/update-subscription-status/index.ts`
+- [ ] SAST Recon on `supabase/functions/update-user-role/index.ts`
+- [ ] SAST Recon on `supabase/functions/validate-signature/index.ts`
+- [ ] SAST Recon on `supabase/functions/void-signature-request/index.ts`

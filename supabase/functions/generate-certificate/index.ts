@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
+import { EnhancedCertificate } from './enhanced-certificate.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -31,7 +32,7 @@ function calculateExpirationDate(years = 5): string {
   return now.toISOString();
 }
 
-// Generate certificate for a signature
+// Standard certificate for a signature - legacy support
 async function generateSignatureCertificate(signatureId: string): Promise<any> {
   // Get signature data
   const { data: signature, error: signatureError } = await supabaseClient
@@ -129,6 +130,7 @@ async function generateSignatureCertificate(signatureId: string): Promise<any> {
       generated_at: certificateData.generatedAt,
       expires_at: certificateData.expiresAt,
       status: 'valid',
+      type: 'standard'
     })
     .select()
     .single();
@@ -142,10 +144,17 @@ async function generateSignatureCertificate(signatureId: string): Promise<any> {
     certificateId: data.id,
     certificate: certificateData,
     hash: data.hash_value,
+    version: 'standard'
   };
 }
 
-// Generate certificate for a document (all signatures)
+// Enhanced certificate for a signature
+async function generateEnhancedSignatureCert(signatureId: string): Promise<any> {
+  const enhancedCert = new EnhancedCertificate();
+  return enhancedCert.generateEnhancedSignatureCertificate(signatureId);
+}
+
+// Standard certificate for a document (all signatures) - legacy support
 async function generateDocumentCertificate(documentId: string): Promise<any> {
   // Get document data
   const { data: document, error: documentError } = await supabaseClient
@@ -247,6 +256,7 @@ async function generateDocumentCertificate(documentId: string): Promise<any> {
       generated_at: certificateData.generatedAt,
       expires_at: certificateData.expiresAt,
       status: 'valid',
+      type: 'standard'
     })
     .select()
     .single();
@@ -261,10 +271,17 @@ async function generateDocumentCertificate(documentId: string): Promise<any> {
     certificate: certificateData,
     hash: data.hash_value,
     totalSigners: signatures.length,
+    version: 'standard'
   };
 }
 
-// Verify a certificate
+// Enhanced certificate for a document
+async function generateEnhancedDocumentCert(documentId: string): Promise<any> {
+  const enhancedCert = new EnhancedCertificate();
+  return enhancedCert.generateEnhancedDocumentCertificate(documentId);
+}
+
+// Standard certificate verification
 async function verifyCertificate(certificateId: string): Promise<any> {
   // Get certificate from database
   const { data: certificate, error: certificateError } = await supabaseClient
@@ -277,6 +294,13 @@ async function verifyCertificate(certificateId: string): Promise<any> {
     throw new Error('Certificate not found');
   }
 
+  // If this is an enhanced certificate, use enhanced verification
+  if (certificate.type === 'enhanced') {
+    const enhancedCert = new EnhancedCertificate();
+    return enhancedCert.verifyEnhancedCertificate(certificateId);
+  }
+
+  // Standard verification for legacy certificates
   // Check if certificate is valid
   if (certificate.status !== 'valid') {
     return {
@@ -284,6 +308,7 @@ async function verifyCertificate(certificateId: string): Promise<any> {
       isValid: false,
       reason: `Certificate is ${certificate.status}`,
       certificate: certificate.certificate_data,
+      verificationLevel: 'basic'
     };
   }
 
@@ -302,6 +327,7 @@ async function verifyCertificate(certificateId: string): Promise<any> {
       isValid: false,
       reason: 'Certificate has expired',
       certificate: certificate.certificate_data,
+      verificationLevel: 'basic'
     };
   }
 
@@ -318,6 +344,11 @@ async function verifyCertificate(certificateId: string): Promise<any> {
       isValid: false,
       reason: 'Certificate hash verification failed',
       certificate: certificate.certificate_data,
+      verificationLevel: 'medium',
+      details: {
+        expectedHash: certificate.hash_value,
+        calculatedHash
+      }
     };
   }
 
@@ -335,6 +366,7 @@ async function verifyCertificate(certificateId: string): Promise<any> {
         isValid: false,
         reason: 'Associated signature is not valid',
         certificate: certificate.certificate_data,
+        verificationLevel: 'high'
       };
     }
   }
@@ -353,6 +385,7 @@ async function verifyCertificate(certificateId: string): Promise<any> {
         isValid: false,
         reason: 'Associated document request is not valid',
         certificate: certificate.certificate_data,
+        verificationLevel: 'high'
       };
     }
   }
@@ -362,6 +395,8 @@ async function verifyCertificate(certificateId: string): Promise<any> {
     isValid: true,
     certificate: certificate.certificate_data,
     verifiedAt: now.toISOString(),
+    verificationLevel: 'high',
+    version: 'standard'
   };
 }
 
@@ -396,6 +431,7 @@ async function getCertificate(certificateId: string): Promise<any> {
     generatedAt: certificate.generated_at,
     expiresAt: certificate.expires_at,
     hash: certificate.hash_value,
+    type: certificate.type || 'standard'
   };
 }
 
@@ -451,6 +487,141 @@ async function getSignatureCertificates(signatureId: string): Promise<any> {
   };
 }
 
+// Verify user access to generate a certificate
+// Rate limiting check
+async function checkRateLimit(operation: string, authHeader: string | null) {
+  // In a real implementation, you would use a Redis store or similar
+  // For this implementation, we'll use a simple in-memory approach (not suitable for production)
+  // Production implementation should use a persistent store like Redis
+  
+  // Extract user ID or IP for rate limiting
+  let identifier = 'anonymous';
+  if (authHeader) {
+    const authBearer = authHeader.replace('Bearer ', '');
+    const { data: { user } } = await supabaseClient.auth.getUser(authBearer);
+    if (user) {
+      identifier = user.id;
+    }
+  } else {
+    // Use IP address as identifier if no auth
+    // Note: In real production, you'd need to extract the real IP from headers
+    identifier = 'anonymous'; // Placeholder
+  }
+  
+  const key = `${operation}:${identifier}`;
+  const now = Date.now();
+  
+  // Get current rate limit data (simulated with a simple in-memory store)
+  const current = rateLimitStore.get(key) || { count: 0, resetTime: now + 60000 }; // 1 minute window
+  
+  // Check if reset time has passed
+  if (now > current.resetTime) {
+    current.count = 0;
+    current.resetTime = now + 60000; // Reset to 1 minute from now
+  }
+  
+  // Increment count
+  current.count++;
+  
+  // Store updated rate limit data
+  rateLimitStore.set(key, current);
+  
+  // Define limits (10 requests per minute per user/IP)
+  const maxRequests = 10;
+  
+  return {
+    allowed: current.count <= maxRequests,
+    count: current.count,
+    remaining: Math.max(0, maxRequests - current.count),
+    resetTime: current.resetTime
+  };
+}
+
+// In-memory rate limit store (should be replaced with Redis in production)
+const rateLimitStore = new Map();
+
+async function verifyUserAccessToCertificate(entityId: string, entityType: 'signature' | 'document', authHeader: string | null) {
+  if (!authHeader) {
+    return false;
+  }
+
+  // Get the authenticated user
+  const authBearer = authHeader.replace('Bearer ', '');
+  const { data: { user }, error: userError } = await supabaseClient.auth.getUser(authBearer);
+
+  if (userError || !user) {
+    return false;
+  }
+
+  try {
+    if (entityType === 'signature') {
+      // For signature certificates, verify user is the sender or recipient
+      const { data: signature, error: sigError } = await supabaseClient
+        .from('signatures')
+        .select('*, documents(*), signature_requests(*)')
+        .eq('id', entityId)
+        .single();
+
+      if (sigError || !signature) {
+        return false;
+      }
+
+      // Has access if user is the sender
+      if (signature.signature_requests.sender_id === user.id) {
+        return true;
+      }
+
+      // Has access if user is the signer
+      if (signature.signer_email) {
+        const { data: recipient, error: recipError } = await supabaseClient
+          .from('signature_recipients')
+          .select('id')
+          .eq('email', signature.signer_email)
+          .eq('signature_request_id', signature.signature_requests.id)
+          .eq('user_id', user.id)
+          .single();
+
+        if (!recipError && recipient) {
+          return true;
+        }
+      }
+    } else if (entityType === 'document') {
+      // For document certificates, verify user is the sender of the associated request
+      const { data: document, error: docError } = await supabaseClient
+        .from('documents')
+        .select('*, signature_requests(*)')
+        .eq('id', entityId)
+        .single();
+
+      if (docError || !document || !document.signature_requests) {
+        return false;
+      }
+
+      // Has access if user is the sender
+      if (document.signature_requests.sender_id === user.id) {
+        return true;
+      }
+
+      // Has access if user is an admin
+      const { data: userRole, error: roleError } = await supabaseClient
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', user.id)
+        .eq('role', 'admin')
+        .single();
+
+      if (!roleError && userRole) {
+        return true;
+      }
+    }
+
+    return false;
+  } catch (error) {
+    console.error('Error verifying user access to certificate:', error);
+    return false;
+  }
+}
+
 // Main request handler
 async function handler(req: Request): Promise<Response> {
   // Handle CORS preflight requests
@@ -486,11 +657,66 @@ async function handler(req: Request): Promise<Response> {
     // Handle different endpoints
     switch (endpoint) {
       case 'signature': {
+        // Implement rate limiting
+        const rateLimitResult = await checkRateLimit('certificate-generation', authHeader);
+        if (!rateLimitResult.allowed) {
+          return new Response(
+            JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
+            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const { signatureId, certificateType = 'standard' } = await req.json();
+        if (!signatureId) {
+          throw new Error('signatureId is required');
+        }
+
+        // Verify user has access to the signature request
+        const hasAccess = await verifyUserAccessToCertificate(signatureId, 'signature', authHeader);
+        if (!hasAccess) {
+          return new Response(
+            JSON.stringify({ error: 'Unauthorized access to generate certificate for this signature' }),
+            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        let result;
+        if (certificateType === 'enhanced') {
+          result = await generateEnhancedSignatureCert(signatureId);
+        } else {
+          result = await generateSignatureCertificate(signatureId);
+        }
+        return new Response(
+          JSON.stringify(result),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      case 'enhanced-signature': {
+        // Implement rate limiting
+        const rateLimitResult = await checkRateLimit('certificate-generation', authHeader);
+        if (!rateLimitResult.allowed) {
+          return new Response(
+            JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
+            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
         const { signatureId } = await req.json();
         if (!signatureId) {
           throw new Error('signatureId is required');
         }
-        const result = await generateSignatureCertificate(signatureId);
+
+        // Verify user has access to the signature request
+        const hasAccess = await verifyUserAccessToCertificate(signatureId, 'signature', authHeader);
+        if (!hasAccess) {
+          return new Response(
+            JSON.stringify({ error: 'Unauthorized access to generate certificate for this signature' }),
+            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const result = await generateEnhancedSignatureCert(signatureId);
         return new Response(
           JSON.stringify(result),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -498,11 +724,57 @@ async function handler(req: Request): Promise<Response> {
       }
 
       case 'document': {
+        // Implement rate limiting
+        const rateLimitResult = await checkRateLimit('certificate-generation', authHeader);
+        if (!rateLimitResult.allowed) {
+          return new Response(
+            JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
+            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const { documentId, certificateType = 'standard' } = await req.json();
+        if (!documentId) {
+          throw new Error('documentId is required');
+        }
+
+        // Verify user has access to the document request
+        const hasAccess = await verifyUserAccessToCertificate(documentId, 'document', authHeader);
+        if (!hasAccess) {
+          return new Response(
+            JSON.stringify({ error: 'Unauthorized access to generate certificate for this document' }),
+            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        let result;
+        if (certificateType === 'enhanced') {
+          result = await generateEnhancedDocumentCert(documentId);
+        } else {
+          result = await generateDocumentCertificate(documentId);
+        }
+        return new Response(
+          JSON.stringify(result),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      case 'enhanced-document': {
         const { documentId } = await req.json();
         if (!documentId) {
           throw new Error('documentId is required');
         }
-        const result = await generateDocumentCertificate(documentId);
+
+        // Verify user has access to the document request
+        const hasAccess = await verifyUserAccessToCertificate(documentId, 'document', authHeader);
+        if (!hasAccess) {
+          return new Response(
+            JSON.stringify({ error: 'Unauthorized access to generate certificate for this document' }),
+            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const result = await generateEnhancedDocumentCert(documentId);
         return new Response(
           JSON.stringify(result),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -559,7 +831,19 @@ async function handler(req: Request): Promise<Response> {
 
       case 'health': {
         return new Response(
-          JSON.stringify({ success: true, message: 'Certificate service is healthy' }),
+          JSON.stringify({
+            success: true,
+            message: 'Certificate service is healthy',
+            version: '1.1',
+            features: {
+              standardCertificates: true,
+              enhancedCertificates: true,
+              certificateVerification: true,
+              verificationLevels: ['basic', 'medium', 'high'],
+              supportedCertificateTypes: ['signature_certificate', 'document_certificate']
+            },
+            timestamp: new Date().toISOString()
+          }),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
