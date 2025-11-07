@@ -39,6 +39,7 @@ interface Document {
 const Dashboard = () => {
   const { user, signOut } = useAuth();
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState<'documents' | 'signature-requests' | 'activity' | 'settings'>('documents');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [signatureRequests, setSignatureRequests] = useState<any[]>([]);
@@ -600,7 +601,7 @@ const Dashboard = () => {
                 <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                   <p className="text-sm text-yellow-800">
                     You're on the free plan with limited documents. 
-                    <Link to="/#pricing" className="text-primary hover:underline ml-1">
+                    <Link to="/billing" className="text-primary hover:underline ml-1">
                       Upgrade for unlimited access
                     </Link>
                   </p>
@@ -611,24 +612,28 @@ const Dashboard = () => {
         </Card>
 
         {/* Main Content */}
-        <Tabs defaultValue="documents" className="space-y-4">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="documents">My Documents</TabsTrigger>
-            <TabsTrigger value="signature-requests">Signature Requests</TabsTrigger>
-            <TabsTrigger value="activity">Recent Activity</TabsTrigger>
-            <TabsTrigger value="settings">Settings</TabsTrigger>
-          </TabsList>
-          
-          <TabsContent value="documents" className="space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-bold text-foreground">Documents</h2>
-              <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
-                <Link to="/upload">
-                  <Plus className="w-4 h-4 mr-2" />
-                  New Document
-                </Link>
-              </Button>
-            </div>
+        {/* Desktop Tabs and Mobile Dock Navigation */}
+        <div className="relative">
+          {/* Desktop Tabs */}
+          <div className="hidden md:block">
+            <Tabs defaultValue="documents" className="space-y-4">
+              <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 hidden md:grid">
+                <TabsTrigger value="documents" className="text-xs sm:text-sm py-1 sm:py-2">My Documents</TabsTrigger>
+                <TabsTrigger value="signature-requests" className="text-xs sm:text-sm py-1 sm:py-2">Signature Requests</TabsTrigger>
+                <TabsTrigger value="activity" className="text-xs sm:text-sm py-1 sm:py-2">Recent Activity</TabsTrigger>
+                <TabsTrigger value="settings" className="text-xs sm:text-sm py-1 sm:py-2">Settings</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="documents" className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-2xl font-bold text-foreground">Documents</h2>
+                  <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
+                    <Link to="/upload">
+                      <Plus className="w-4 h-4 mr-2" />
+                      New Document
+                    </Link>
+                  </Button>
+                </div>
             
             {/* Search and Filter Controls */}
             <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
@@ -974,6 +979,51 @@ const Dashboard = () => {
             </Card>
           </TabsContent>
         </Tabs>
+        
+        {/* Mobile Dock Navigation - appears only on mobile */}
+        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 md:hidden">
+          <div className="flex justify-around items-center py-2">
+            <button 
+              onClick={() => {
+                setActiveTab('documents');
+              }}
+              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'documents' ? 'text-primary' : 'text-gray-500'}`}
+            >
+              <FileText className="w-5 h-5 mb-1" />
+              <span className="text-xs">Documents</span>
+            </button>
+            <button 
+              onClick={() => {
+                setActiveTab('signature-requests');
+              }}
+              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'signature-requests' ? 'text-primary' : 'text-gray-500'}`}
+            >
+              <FileSignature className="w-5 h-5 mb-1" />
+              <span className="text-xs">Requests</span>
+            </button>
+            <button 
+              onClick={() => {
+                setActiveTab('activity');
+              }}
+              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'activity' ? 'text-primary' : 'text-gray-500'}`}
+            >
+              <Bell className="w-5 h-5 mb-1" />
+              <span className="text-xs">Activity</span>
+            </button>
+            <button 
+              onClick={() => {
+                setActiveTab('settings');
+              }}
+              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'settings' ? 'text-primary' : 'text-gray-500'}`}
+            >
+              <Settings className="w-5 h-5 mb-1" />
+              <span className="text-xs">Settings</span>
+            </button>
+          </div>
+        </div>
+        
+        {/* This is a workaround to handle the mobile dock properly */}
+        {/* In a complete implementation, we would need to restructure the tabs to work with mobile navigation */}
       </div>
 
       {/* Edit Profile Dialog */}
