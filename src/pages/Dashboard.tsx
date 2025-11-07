@@ -979,51 +979,6 @@ const Dashboard = () => {
             </Card>
           </TabsContent>
         </Tabs>
-        
-        {/* Mobile Dock Navigation - appears only on mobile */}
-        <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 md:hidden">
-          <div className="flex justify-around items-center py-2">
-            <button 
-              onClick={() => {
-                setActiveTab('documents');
-              }}
-              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'documents' ? 'text-primary' : 'text-gray-500'}`}
-            >
-              <FileText className="w-5 h-5 mb-1" />
-              <span className="text-xs">Documents</span>
-            </button>
-            <button 
-              onClick={() => {
-                setActiveTab('signature-requests');
-              }}
-              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'signature-requests' ? 'text-primary' : 'text-gray-500'}`}
-            >
-              <FileSignature className="w-5 h-5 mb-1" />
-              <span className="text-xs">Requests</span>
-            </button>
-            <button 
-              onClick={() => {
-                setActiveTab('activity');
-              }}
-              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'activity' ? 'text-primary' : 'text-gray-500'}`}
-            >
-              <Bell className="w-5 h-5 mb-1" />
-              <span className="text-xs">Activity</span>
-            </button>
-            <button 
-              onClick={() => {
-                setActiveTab('settings');
-              }}
-              className={`flex flex-col items-center justify-center py-2 w-full ${activeTab === 'settings' ? 'text-primary' : 'text-gray-500'}`}
-            >
-              <Settings className="w-5 h-5 mb-1" />
-              <span className="text-xs">Settings</span>
-            </button>
-          </div>
-        </div>
-        
-        {/* This is a workaround to handle the mobile dock properly */}
-        {/* In a complete implementation, we would need to restructure the tabs to work with mobile navigation */}
       </div>
 
       {/* Edit Profile Dialog */}
