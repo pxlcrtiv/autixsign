@@ -1112,7 +1112,9 @@ const Dashboard = () => {
       </Dialog>
 
     </div>
-  );
+  </div>
+</div>
+);
 };
 
 export default Dashboard;
