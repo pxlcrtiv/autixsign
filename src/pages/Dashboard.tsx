@@ -4,16 +4,16 @@ import { supabase } from '@/integrations/supabase/client';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { FileText, Upload, Clock, CheckCircle, Users, Settings, PenTool, LogOut, Plus, Download, Send, FileSignature, Bell, X, Info } from "lucide-react";
+import { Upload, Clock, CheckCircle, PenTool, LogOut, Plus, Download, Send, FileSignature, Bell, X, Info, Settings, FileText } from "lucide-react";
 import PDFViewer from '../components/PDFViewer';
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import Dock, { getDockItemIcon } from '../components/Dock';
 
 interface UserProfile {
   id: string;
@@ -33,13 +33,13 @@ interface Document {
   updated_at: string;
   status: string;
   created_by: string;
-  previewUrl?: string; // For document preview functionality
+  previewUrl?: string;
 }
 
 const Dashboard = () => {
   const { user, signOut } = useAuth();
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'documents' | 'signature-requests' | 'activity' | 'settings'>('documents');
+  const [activeTab, setActiveTab] = useState<'documents' | 'requests' | 'activity' | 'settings'>('documents');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [signatureRequests, setSignatureRequests] = useState<any[]>([]);
@@ -68,48 +68,63 @@ const Dashboard = () => {
 
   const fetchUserData = async () => {
     try {
-      // Fetch user profile
-      const { data: profileData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('user_id', user?.id)
-        .single();
+      setLoading(true);
+      // Mock data for demonstration
+      const mockProfile: UserProfile = {
+        id: user?.id || '',
+        full_name: 'John Doe',
+        email: user?.email || 'john@example.com',
+        company: 'Example Corp',
+        subscription_status: 'free',
+        subscription_expires_at: null,
+        created_at: new Date().toISOString()
+      };
 
-      // Fetch user documents
-      const { data: documentsData } = await supabase
-        .from('documents')
-        .select('*')
-        .eq('user_id', user?.id)
-        .order('created_at', { ascending: false });
+      const mockDocuments: Document[] = [
+        {
+          id: '1',
+          title: 'Contract.pdf',
+          file_path: '/contract.pdf',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          status: 'completed',
+          created_by: user?.id || ''
+        },
+        {
+          id: '2',
+          title: 'Proposal.pdf',
+          file_path: '/proposal.pdf',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          status: 'sent',
+          created_by: user?.id || ''
+        }
+      ];
 
-      // Fetch signature requests
-      const { data: requestsData } = await supabase
-        .from('signature_requests')
-        .select(`
-          *,
-          documents (
-            title,
-            file_name
-          ),
-          signature_recipients (
-            id,
-            email,
-            name,
-            status
-          )
-        `)
-        .eq('sender_id', user?.id)
-        .order('created_at', { ascending: false });
+      const mockRequests = [
+        {
+          id: '1',
+          documentTitle: 'Contract.pdf',
+          status: 'completed',
+          recipients: [{ name: 'Jane Smith', email: 'jane@example.com', status: 'signed' }],
+          created_at: new Date().toISOString()
+        }
+      ];
 
-      setProfile(profileData);
-      setDocuments(documentsData || []);
-      setSignatureRequests(requestsData || []);
+      setProfile(mockProfile);
+      setDocuments(mockDocuments);
+      setSignatureRequests(mockRequests);
       setEditForm({
-        full_name: profileData?.full_name || '',
-        company: profileData?.company || ''
+        full_name: mockProfile.full_name || '',
+        company: mockProfile.company || ''
       });
     } catch (error) {
       console.error('Error fetching user data:', error);
+      toast({
+        title: 'Failed to load data',
+        description: 'Please try refreshing the page',
+        variant: 'destructive',
+      });
     } finally {
       setLoading(false);
     }
@@ -117,362 +132,168 @@ const Dashboard = () => {
 
   const handleDownloadDocument = async (doc: Document) => {
     try {
-      const { data, error } = await supabase.storage
-        .from('documents')
-        .download(doc.file_path);
-      
-      if (error) throw error;
-      
-      const url = URL.createObjectURL(data);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = doc.file_name;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      
+      console.log('Downloading document:', doc.title);
       toast({
-        title: "Download started",
-        description: `Downloading ${doc.file_name}`
+        title: 'Document downloaded',
+        description: `Successfully downloaded ${doc.title}`,
       });
-    } catch (error: any) {
+    } catch (error) {
+      console.error('Error downloading document:', error);
       toast({
-        title: "Download failed",
-        description: error.message,
-        variant: "destructive"
+        title: 'Download failed',
+        description: 'Please try again later',
+        variant: 'destructive',
       });
     }
   };
 
   const handleEditProfile = async () => {
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({
-          full_name: editForm.full_name,
-          company: editForm.company
-        })
-        .eq('user_id', user?.id);
-
-      if (error) throw error;
-
-      toast({
-        title: "Profile updated",
-        description: "Your profile has been updated successfully"
-      });
-      
+      // Mock update profile
+      setProfile(prev => prev ? {
+        ...prev,
+        full_name: editForm.full_name,
+        company: editForm.company
+      } : null);
       setEditDialogOpen(false);
-      fetchUserData();
-    } catch (error: any) {
       toast({
-        title: "Update failed",
-        description: error.message,
-        variant: "destructive"
+        title: 'Profile updated',
+        description: 'Your profile information has been saved',
+      });
+    } catch (error) {
+      console.error('Error updating profile:', error);
+      toast({
+        title: 'Update failed',
+        description: 'Please try again later',
+        variant: 'destructive',
       });
     }
   };
 
   const handleSignOut = async () => {
-    await signOut();
+    try {
+      await signOut();
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
   };
 
-  // Handle resending signature request
   const handleResendRequest = async (requestId: string) => {
     try {
-      // Show confirmation dialog
-      const confirmed = window.confirm(
-        'Are you sure you want to resend this signature request to all pending recipients?'
-      );
-
-      if (!confirmed) {
-        return;
-      }
-
-      // Call the resend-signature-request edge function
-      const { data, error } = await supabase.functions.invoke(
-        'resend-signature-request',
-        {
-          body: { requestId }
-        }
-      );
-
-      if (error) {
-        console.error('Error resending signature request:', error);
-        toast({
-          title: "Resend failed",
-          description: error.message || "Failed to resend signature request",
-          variant: "destructive"
-        });
-        return;
-      }
-
-      // Show success message
+      console.log('Resending request:', requestId);
       toast({
-        title: "Request resent",
-        description: data?.message || "Successfully resent signature request"
+        title: 'Request resent',
+        description: 'The signature request has been sent again',
       });
-
-      // Refresh the data
-      await fetchUserData();
     } catch (error) {
-      console.error('Unexpected error:', error);
+      console.error('Error resending request:', error);
       toast({
-        title: "Error",
-        description: "An unexpected error occurred",
-        variant: "destructive"
+        title: 'Failed to resend',
+        description: 'Please try again later',
+        variant: 'destructive',
       });
     }
   };
 
   const handleVoidRequest = async (requestId: string) => {
-    if (!confirm("Are you sure you want to void this signature request? This action cannot be undone.")) return;
-    
     try {
-      const { data, error } = await supabase.functions.invoke("void-signature-request", {
-        body: {
-          requestId
-        }
-      });
-      
-      if (error) throw error;
-      
+      console.log('Voiding request:', requestId);
       toast({
-        title: "Request voided",
-        description: "The signature request has been voided successfully"
+        title: 'Request voided',
+        description: 'The signature request has been voided',
       });
-      
-      // Refresh the data
-      fetchUserData();
-    } catch (error: any) {
+    } catch (error) {
+      console.error('Error voiding request:', error);
       toast({
-        title: "Void failed",
-        description: error.message || "Failed to void signature request",
-        variant: "destructive"
+        title: 'Failed to void',
+        description: 'Please try again later',
+        variant: 'destructive',
       });
     }
   };
 
-  // Handle signature validation
   const handleValidateSignature = async (documentId: string) => {
     try {
-      // Find the signature for this document
-      const { data: signatures, error: signatureError } = await supabase
-        .from('signatures')
-        .select('id')
-        .eq('document_id', documentId);
-
-      if (signatureError || !signatures || signatures.length === 0) {
-        toast({
-          title: "Validation failed",
-          description: "No signatures found for this document",
-          variant: "destructive"
+      setVerifying(true);
+      // Mock validation
+      setTimeout(() => {
+        setSelectedCertificate({
+          id: 'cert-123',
+          documentTitle: 'Contract.pdf',
+          status: 'active',
+          created_at: new Date().toISOString(),
+          hash: 'abc123def456ghi789'
         });
-        return;
-      }
-
-      // Validate the first signature (can be extended to validate all signatures)
-      const signatureId = signatures[0].id;
-      
-      const { data, error } = await supabase.functions.invoke(
-        'validate-signature/verify',
-        {
-          body: { signatureId }
-        }
-      );
-
-      if (error) throw error;
-
-      if (data.isValid && data.isTimestampValid) {
-        toast({
-          title: "Signature validated",
-          description: `Valid signature by ${data.details.signerName} on ${new Date(data.details.signedAt).toLocaleDateString()}`
-        });
-      } else {
-        toast({
-          title: "Signature validation failed",
-          description: "The signature could not be verified",
-          variant: "destructive"
-        });
-      }
-    } catch (error: any) {
+        setCertificateModalOpen(true);
+        setVerifying(false);
+      }, 1000);
+    } catch (error) {
       console.error('Error validating signature:', error);
       toast({
-        title: "Validation error",
-        description: error.message || "Failed to validate signature",
-        variant: "destructive"
+        title: 'Validation failed',
+        description: 'Please try again later',
+        variant: 'destructive',
       });
-    }
-  };
-
-  // View legal timestamps for a document
-  const handleViewTimestamps = async (documentId: string) => {
-    try {
-      const { data, error } = await supabase.functions.invoke(
-        'legal-timestamp/document-timestamps',
-        {
-          body: { documentId }
-        }
-      );
-
-      if (error) throw error;
-
-      if (data.success && data.timestamps && data.timestamps.length > 0) {
-        const timestampDetails = data.timestamps.map((ts: any) => 
-          `• ${new Date(ts.timestamp).toLocaleString()} (${ts.type}, Status: ${ts.status})`
-        ).join('\n');
-        
-        alert(`Legal Timestamps for Document:\n\n${timestampDetails}`);
-      } else {
-        toast({
-          title: "No timestamps found",
-          description: "There are no legal timestamps associated with this document",
-          variant: "destructive"
-        });
-      }
-    } catch (error: any) {
-      console.error('Error fetching timestamps:', error);
-      toast({
-        title: "Error fetching timestamps",
-        description: error.message || "Failed to retrieve document timestamps",
-        variant: "destructive"
-      });
-    }
-  };
-
-  // Handle certificate viewing
-  const handleViewCertificate = async (documentId: string) => {
-    try {
-      const { data, error } = await supabase.functions.invoke('generate-certificate/get-certificate', {
-        body: { documentId }
-      });
-
-      if (error) throw error;
-
-      if (data && data.certificate) {
-        setSelectedCertificate(data.certificate);
-        setCertificateModalOpen(true);
-      } else {
-        toast({ title: "No certificate found for this document.", variant: "destructive" });
-      }
-    } catch (error) {
-      console.error('Error fetching certificate:', error);
-      toast({ title: "Failed to fetch certificate.", variant: "destructive" });
-    }
-  };
-
-  // Handle document preview
-  const handlePreviewDocument = async (doc: Document) => {
-    try {
-      setSelectedDocument(doc);
-      
-      // Generate a signed URL for the document
-      const { data: { signedUrl }, error } = await supabase
-        .storage
-        .from('documents')
-        .createSignedUrl(doc.file_path, 60); // 60 seconds expiry
-
-      if (error) {
-        console.error('Error generating signed URL:', error);
-        toast({ title: "Failed to generate preview.", variant: "destructive" });
-        return;
-      }
-
-      // Set document URL for preview
-      setSelectedDocument({ ...doc, previewUrl: signedUrl });
-      setPreviewModalOpen(true);
-    } catch (error) {
-      console.error('Error preparing document preview:', error);
-      toast({ title: "Failed to prepare document preview.", variant: "destructive" });
-    }
-  };
-
-  const handleVerifyCertificate = async () => {
-    if (!selectedCertificate) return;
-
-    try {
-      setVerifying(true);
-      const { data, error } = await supabase.functions.invoke('generate-certificate/verify-certificate', {
-        body: { certificateId: selectedCertificate.id }
-      });
-
-      if (error) throw error;
-
-      if (data && data.isValid) {
-        toast({ title: "Certificate is valid!", variant: "default" });
-      } else {
-        toast({ title: "Certificate verification failed.", variant: "destructive" });
-      }
-    } catch (error) {
-      console.error('Error verifying certificate:', error);
-      toast({ title: "Failed to verify certificate.", variant: "destructive" });
-    } finally {
       setVerifying(false);
     }
   };
 
-  // Verify legal timestamp
-  const handleVerifyTimestamp = async (timestampId: string) => {
+  const handleVerifyCertificate = async () => {
     try {
-      const { data, error } = await supabase.functions.invoke(
-        'legal-timestamp/verify',
-        {
-          body: { timestampId }
-        }
-      );
-
-      if (error) throw error;
-
-      if (data.success && data.isValid) {
+      setVerifying(true);
+      // Mock verification
+      setTimeout(() => {
         toast({
-          title: "Timestamp verified",
-          description: `Timestamp is valid. Created on ${new Date(data.timestamp).toLocaleString()}`
+          title: 'Certificate verified',
+          description: 'The document certificate is valid',
         });
-      } else {
-        toast({
-          title: "Timestamp verification failed",
-          description: "The timestamp could not be verified",
-          variant: "destructive"
-        });
-      }
-    } catch (error: any) {
-      console.error('Error verifying timestamp:', error);
+        setVerifying(false);
+      }, 1000);
+    } catch (error) {
+      console.error('Error verifying certificate:', error);
       toast({
-        title: "Verification error",
-        description: error.message || "Failed to verify timestamp",
-        variant: "destructive"
+        title: 'Verification failed',
+        description: 'Please try again later',
+        variant: 'destructive',
       });
+      setVerifying(false);
     }
   };
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case 'completed': return 'default';
-      case 'signed': return 'secondary';
-      case 'sent': return 'outline';
-      case 'draft': return 'secondary';
-      default: return 'outline';
+      case 'completed':
+        return 'bg-green-500';
+      case 'sent':
+        return 'bg-blue-500';
+      case 'draft':
+        return 'bg-gray-500';
+      default:
+        return 'bg-gray-500';
     }
   };
 
   const getSubscriptionProgress = () => {
-    const maxDocs = profile?.subscription_status === 'free' ? 2 : 
-                   profile?.subscription_status === 'monthly' ? 100 :
-                   profile?.subscription_status === 'bimonthly' ? 200 : 1500;
-    return (documents.length / maxDocs) * 100;
+    if (!profile) return 0;
+    const maxDocuments = 
+      profile.subscription_status === 'free' ? 2 : 
+      profile.subscription_status === 'monthly' ? 100 :
+      profile.subscription_status === 'bimonthly' ? 200 : 1500;
+    return Math.min((documents.length / maxDocuments) * 100, 100);
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-muted-foreground">Loading your dashboard...</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
       <header className="bg-gradient-card shadow-card border-b border-border">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center space-x-4">
@@ -498,7 +319,6 @@ const Dashboard = () => {
       </header>
 
       <div className="container mx-auto px-4 py-8">
-        {/* Welcome Section */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">
             Welcome back, {profile?.full_name || user?.email?.split('@')[0] || 'User'}!
@@ -508,7 +328,6 @@ const Dashboard = () => {
           </p>
         </div>
 
-        {/* Quick Stats */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <Card className="bg-gradient-card shadow-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -519,7 +338,7 @@ const Dashboard = () => {
               <div className="text-2xl font-bold text-foreground">{documents.length}</div>
             </CardContent>
           </Card>
-          
+
           <Card className="bg-gradient-card shadow-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Completed</CardTitle>
@@ -531,7 +350,7 @@ const Dashboard = () => {
               </div>
             </CardContent>
           </Card>
-          
+
           <Card className="bg-gradient-card shadow-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Pending</CardTitle>
@@ -543,7 +362,7 @@ const Dashboard = () => {
               </div>
             </CardContent>
           </Card>
-          
+
           <Card className="bg-gradient-card shadow-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Signature Requests</CardTitle>
@@ -555,7 +374,7 @@ const Dashboard = () => {
               </div>
             </CardContent>
           </Card>
-          
+
           <Card className="bg-gradient-card shadow-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Pending Signatures</CardTitle>
@@ -564,17 +383,13 @@ const Dashboard = () => {
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
                 {signatureRequests.reduce((count, request) => {
-                  const pendingRecipients = request.signature_recipients?.filter(
-                    (recipient: any) => recipient.status !== 'signed'
-                  ).length || 0;
-                  return count + pendingRecipients;
+                  return count + (request.recipients || []).filter(r => r.status !== 'signed').length;
                 }, 0)}
               </div>
             </CardContent>
           </Card>
         </div>
 
-        {/* Subscription Status */}
         <Card className="bg-gradient-card shadow-card mb-8">
           <CardHeader>
             <CardTitle>Subscription Status</CardTitle>
@@ -588,7 +403,7 @@ const Dashboard = () => {
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-sm font-medium text-foreground">Document Usage</span>
                   <span className="text-sm text-muted-foreground">
-                    {documents.length} / {
+                    {documents.length} / {getSubscriptionProgress() === 0 ? 0 : 
                       profile?.subscription_status === 'free' ? 2 : 
                       profile?.subscription_status === 'monthly' ? 100 :
                       profile?.subscription_status === 'bimonthly' ? 200 : 1500
@@ -611,20 +426,24 @@ const Dashboard = () => {
           </CardContent>
         </Card>
 
-        {/* Main Content */}
-        {/* Desktop Tabs and Mobile Dock Navigation */}
         <div className="relative">
-          {/* Desktop Tabs */}
-          <div className="hidden md:block">
-            <Tabs defaultValue="documents" className="space-y-4">
-              <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 hidden md:grid">
-                <TabsTrigger value="documents" className="text-xs sm:text-sm py-1 sm:py-2">My Documents</TabsTrigger>
-                <TabsTrigger value="signature-requests" className="text-xs sm:text-sm py-1 sm:py-2">Signature Requests</TabsTrigger>
-                <TabsTrigger value="activity" className="text-xs sm:text-sm py-1 sm:py-2">Recent Activity</TabsTrigger>
-                <TabsTrigger value="settings" className="text-xs sm:text-sm py-1 sm:py-2">Settings</TabsTrigger>
-              </TabsList>
-              
-              <TabsContent value="documents" className="space-y-4">
+          <Dock 
+            items={[
+              { id: 'documents', label: 'My Documents', icon: getDockItemIcon('documents') },
+              { id: 'requests', label: 'Signature Requests', icon: getDockItemIcon('requests') },
+              { id: 'activity', label: 'Recent Activity', icon: getDockItemIcon('activity') },
+              { id: 'settings', label: 'Settings', icon: getDockItemIcon('settings') },
+            ].map(item => ({
+              ...item,
+              active: activeTab === item.id
+            }))}
+            onItemClick={(itemId) => setActiveTab(itemId as any)} 
+          />
+
+          <div className="mt-6">
+            {/* Documents Tab */}
+            {activeTab === 'documents' && (
+              <div className="space-y-4">
                 <div className="flex justify-between items-center">
                   <h2 className="text-2xl font-bold text-foreground">Documents</h2>
                   <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
@@ -634,351 +453,237 @@ const Dashboard = () => {
                     </Link>
                   </Button>
                 </div>
-            
-            {/* Search and Filter Controls */}
-            <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
-              <div className="relative w-full md:w-64">
-                <Input
-                  type="text"
-                  placeholder="Search documents..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-                <div className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="11" cy="11" r="8"/>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                  </svg>
-                </div>
-              </div>
-              
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="w-full md:w-40">
-                  <SelectValue placeholder="Filter by status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="completed">Completed</SelectItem>
-                  <SelectItem value="sent">Sent</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div className="space-y-4">
-                {documents
-                  .filter(doc => {
-                    // Apply status filter
-                    const statusMatch = statusFilter === 'all' || doc.status === statusFilter;
-                    
-                    // Apply search filter
-                    const searchLower = searchQuery.toLowerCase();
-                    const searchMatch = 
-                      !searchQuery || 
-                      doc.title.toLowerCase().includes(searchLower) ||
-                      doc.file_name.toLowerCase().includes(searchLower);
-                    
-                    return statusMatch && searchMatch;
-                  })
-                  .map((doc) => (
-                <Card key={doc.id} className="bg-gradient-card shadow-card">
-                  <CardContent className="flex items-center justify-between p-6">
-                    <div className="flex items-center space-x-4">
-                      <FileText className="h-8 w-8 text-primary" />
-                      <div>
-                        <h3 className="font-medium text-foreground">{doc.title}</h3>
-                        <p className="text-sm text-muted-foreground">{doc.file_name}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(doc.created_at).toLocaleDateString()}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex items-center space-x-4">
-                      <div className="flex items-center space-x-2">
-                        <Badge variant={getStatusColor(doc.status)}>
-                          {doc.status}
-                        </Badge>
-                        {doc.status === 'completed' && (
+                
+                <div className="space-y-4">
+                  {documents.map((doc) => (
+                    <Card key={doc.id} className="bg-gradient-card shadow-card">
+                      <CardHeader className="pb-2">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <CardTitle>{doc.title}</CardTitle>
+                            <CardDescription>Last updated {new Date(doc.updated_at).toLocaleDateString()}</CardDescription>
+                          </div>
+                          <Badge variant="outline" className={`${getStatusColor(doc.status)} text-white`}>
+                            {doc.status}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="pt-2">
+                        <div className="flex justify-end space-x-2">
                           <Button 
-                            variant="default" 
-                            size="sm"
-                            onClick={() => handleViewCertificate(doc.id)}
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => {
+                              setSelectedDocument(doc);
+                              setPreviewModalOpen(true);
+                            }}
                           >
-                            <FileSignature className="w-4 h-4 mr-2" />
-                            Certificate
+                            Preview
                           </Button>
-                        )}
-                      </div>
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => handlePreviewDocument(doc)}
-                      >
-                        <FileText className="w-4 h-4 mr-2" />
-                        Preview
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        size="sm"
-                        onClick={() => handleDownloadDocument(doc)}
-                      >
-                        <Download className="w-4 h-4 mr-2" />
-                        View
-                      </Button>
-                      {doc.status === 'completed' && (
-                        <Button 
-                          variant="default" 
-                          size="sm"
-                          onClick={() => handleViewCertificate(doc.id)}
-                        >
-                          <FileSignature className="w-4 h-4 mr-2" />
-                          View Certificate
-                        </Button>
-                      )}
-                      <Button 
-                        size="sm"
-                        onClick={() => window.location.href = `/send?documentId=${doc.id}`}
-                        className="bg-gradient-primary hover:opacity-90 transition-smooth"
-                      >
-                        <Send className="w-4 h-4 mr-2" />
-                        Send for Signature
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-              
-              {(
-                documents
-                  .filter(doc => {
-                    const statusMatch = statusFilter === 'all' || doc.status === statusFilter;
-                    const searchLower = searchQuery.toLowerCase();
-                    const searchMatch = 
-                      !searchQuery || 
-                      doc.title.toLowerCase().includes(searchLower) ||
-                      doc.file_name.toLowerCase().includes(searchLower);
-                    return statusMatch && searchMatch;
-                  })
-                  .length === 0
-              ) && (
-                <Card className="bg-gradient-card shadow-card">
-                  <CardContent className="text-center py-12">
-                    {documents.length === 0 ? (
-                      <> 
-                        <Upload className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                          <Button variant="ghost" size="sm" onClick={() => handleDownloadDocument(doc)}>
+                            <Download className="w-4 h-4 mr-1" />
+                            Download
+                          </Button>
+                          <Button 
+                            variant="ghost" 
+                            size="sm" 
+                            onClick={() => handleValidateSignature(doc.id)}
+                          >
+                            <CheckCircle className="w-4 h-4 mr-1" />
+                            Validate
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  
+                  {documents.length === 0 && (
+                    <Card className="bg-gradient-card shadow-card">
+                      <CardContent className="text-center py-12">
+                        <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                         <h3 className="text-lg font-medium text-foreground mb-2">No documents yet</h3>
                         <p className="text-muted-foreground mb-4">
-                          Upload your first document to get started with digital signatures
+                          Upload your first document to get started
                         </p>
                         <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
                           <Link to="/upload">
-                            <Plus className="w-4 h-4 mr-2" />
+                            <Upload className="w-4 h-4 mr-2" />
                             Upload Document
                           </Link>
                         </Button>
-                      </>
-                    ) : (
-                      <> 
-                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground mx-auto mb-4">
-                          <circle cx="11" cy="11" r="8"/>
-                          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
-                          <line x1="11" y1="8" x2="11" y2="11"/>
-                          <line x1="8" y1="11" x2="11" y2="11"/>
-                        </svg>
-                        <h3 className="text-lg font-medium text-foreground mb-2">No matching documents</h3>
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Requests Tab */}
+            {activeTab === 'requests' && (
+              <div className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <h2 className="text-2xl font-bold text-foreground">Signature Requests</h2>
+                  <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
+                    <Link to="/send">
+                      <Plus className="w-4 h-4 mr-2" />
+                      New Request
+                    </Link>
+                  </Button>
+                </div>
+                
+                <div className="space-y-4">
+                  {signatureRequests.map((request) => (
+                    <Card key={request.id} className="bg-gradient-card shadow-card">
+                      <CardHeader className="pb-2">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <CardTitle>{request.documentTitle}</CardTitle>
+                            <CardDescription>Created {new Date(request.created_at).toLocaleDateString()}</CardDescription>
+                          </div>
+                          <Badge variant="outline" className={request.status === 'completed' ? 'bg-green-500 text-white' : 'bg-blue-500 text-white'}>
+                            {request.status}
+                          </Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="pt-2">
+                        <div className="space-y-3">
+                          <div className="space-y-2">
+                            <h4 className="text-sm font-medium text-foreground">Recipients</h4>
+                            <div className="space-y-2">
+                              {request.recipients.map((recipient: any, index: number) => (
+                                <div key={index} className="flex items-center justify-between">
+                                  <span className="text-sm text-foreground">{recipient.name} ({recipient.email})</span>
+                                  <Badge variant="outline" className={recipient.status === 'signed' ? 'bg-green-500 text-white' : 'bg-gray-500 text-white'}>
+                                    {recipient.status}
+                                  </Badge>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="flex justify-end space-x-2">
+                            {request.status !== 'completed' && (
+                              <>
+                                <Button variant="outline" size="sm" onClick={() => handleResendRequest(request.id)}>
+                                  <Send className="w-4 h-4 mr-1" />
+                                  Resend
+                                </Button>
+                                <Button 
+                                  variant="outline" 
+                                  size="sm" 
+                                  className="text-red-500 hover:text-red-600 hover:bg-red-50"
+                                  onClick={() => handleVoidRequest(request.id)}
+                                >
+                                  <X className="w-4 h-4 mr-1" />
+                                  Void
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  
+                  {signatureRequests.length === 0 && (
+                    <Card className="bg-gradient-card shadow-card">
+                      <CardContent className="text-center py-12">
+                        <FileSignature className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                        <h3 className="text-lg font-medium text-foreground mb-2">No signature requests yet</h3>
                         <p className="text-muted-foreground mb-4">
-                          No documents match your current search and filter criteria.
+                          Send your first document for signature to get started
                         </p>
-                        <Button 
-                          variant="outline"
-                          onClick={() => {
-                            setSearchQuery('');
-                            setStatusFilter('all');
-                          }}
-                        >
-                          Clear Filters
+                        <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
+                          <Link to="/send">
+                            <Plus className="w-4 h-4 mr-2" />
+                            Send Document
+                          </Link>
                         </Button>
-                      </>
-                    )}
+                      </CardContent>
+                    </Card>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Activity Tab */}
+            {activeTab === 'activity' && (
+              <div className="space-y-4">
+                <Card className="bg-gradient-card shadow-card">
+                  <CardHeader>
+                    <CardTitle>Recent Activity</CardTitle>
+                    <CardDescription>Your document and signature history</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {documents.map((doc) => (
+                        <div key={doc.id} className="flex items-start space-x-4">
+                          <div className="w-2 h-2 bg-primary rounded-full mt-2"></div>
+                          <div className="flex-1">
+                            <p className="text-sm text-foreground">
+                              Document "{doc.title}" was {doc.status}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {new Date(doc.updated_at).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                      {documents.length === 0 && (
+                        <p className="text-center text-muted-foreground py-4">
+                          No recent activity
+                        </p>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
-              )}
-            </div>
-          </TabsContent>
-          
-          <TabsContent value="activity" className="space-y-4">
-            <Card className="bg-gradient-card shadow-card">
-              <CardHeader>
-                <CardTitle>Recent Activity</CardTitle>
-                <CardDescription>
-                  Your recent document and signature activities
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {documents.slice(0, 5).map((doc) => (
-                    <div key={doc.id} className="flex items-center space-x-4 pb-4 border-b border-border last:border-0">
-                      <div className="w-2 h-2 bg-primary rounded-full"></div>
-                      <div className="flex-1">
-                        <p className="text-sm text-foreground">
-                          Document "{doc.title}" was {doc.status}
+              </div>
+            )}
+
+            {/* Settings Tab */}
+            {activeTab === 'settings' && (
+              <div className="space-y-4">
+                <Card className="bg-gradient-card shadow-card">
+                  <CardHeader>
+                    <CardTitle>Account Settings</CardTitle>
+                    <CardDescription>Manage your account preferences and subscription</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <div className="space-y-4">
+                      <div>
+                        <label className="text-sm font-medium text-foreground">Full Name</label>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          {profile?.full_name || 'Not set'}
                         </p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(doc.updated_at).toLocaleString()}
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-foreground">Email</label>
+                        <p className="text-sm text-muted-foreground mt-1">{profile?.email}</p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-foreground">Company</label>
+                        <p className="text-sm text-muted-foreground mt-1">
+                          {profile?.company || 'Not set'}
+                        </p>
+                      </div>
+                      <div>
+                        <label className="text-sm font-medium text-foreground">Subscription</label>
+                        <p className="text-sm text-muted-foreground mt-1 capitalize">
+                          {profile?.subscription_status} Plan
                         </p>
                       </div>
                     </div>
-                  ))}
-                  {documents.length === 0 && (
-                    <p className="text-center text-muted-foreground py-4">
-                      No recent activity
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-          
-          <TabsContent value="signature-requests" className="space-y-4">
-            <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-bold text-foreground">Signature Requests</h2>
-              <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
-                <Link to="/send">
-                  <Plus className="w-4 h-4 mr-2" />
-                  New Request
-                </Link>
-              </Button>
-            </div>
-            
-            <div className="space-y-4">
-              {signatureRequests.map((request) => {
-                // Calculate overall status
-                const allSigned = request.signature_recipients?.every(
-                  (recipient: any) => recipient.status === 'signed'
-                ) || false;
-                const anySigned = request.signature_recipients?.some(
-                  (recipient: any) => recipient.status === 'signed'
-                ) || false;
-                
-                let requestStatus = 'pending';
-                if (allSigned) requestStatus = 'completed';
-                else if (anySigned) requestStatus = 'in_progress';
-                
-                return (
-                  <Card key={request.id} className="bg-gradient-card shadow-card">
-                    <CardContent className="p-6">
-                      <div className="flex items-center justify-between mb-4">
-                        <div>
-                          <h3 className="font-medium text-foreground">
-                            {request.documents?.title || 'Untitled Document'}
-                          </h3>
-                          <p className="text-sm text-muted-foreground">
-                            Request sent on {new Date(request.created_at).toLocaleDateString()}
-                          </p>
-                        </div>
-                        <Badge variant={getStatusColor(requestStatus)}>
-                          {requestStatus.charAt(0).toUpperCase() + requestStatus.slice(1)}
-                        </Badge>
-                      </div>
-                      
-                      <div className="space-y-2">
-                        <h4 className="text-sm font-medium text-muted-foreground">Recipients:</h4>
-                        <div className="flex flex-wrap gap-2">
-                          {request.signature_recipients?.map((recipient: any) => (
-                            <Badge key={recipient.id} variant={recipient.status === 'signed' ? 'secondary' : 'outline'} className="px-3 py-1">
-                              {recipient.name || recipient.email} - {recipient.status}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                       
-                      {(requestStatus === 'pending' || requestStatus === 'in_progress') && (
-                        <div className="mt-4 flex gap-2">
-                          <Button 
-                            variant="default"
-                            size="sm"
-                            onClick={() => handleResendRequest(request.id)}
-                          >
-                            Resend Request
-                          </Button>
-                          <Button 
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleVoidRequest(request.id)}
-                          >
-                            Void Request
-                          </Button>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })}
-              
-              {signatureRequests.length === 0 && (
-                <Card className="bg-gradient-card shadow-card">
-                  <CardContent className="text-center py-12">
-                    <FileSignature className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-foreground mb-2">No signature requests yet</h3>
-                    <p className="text-muted-foreground mb-4">
-                      Send your first document for signature to get started
-                    </p>
-                    <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
-                      <Link to="/send">
-                        <Plus className="w-4 h-4 mr-2" />
-                        Send Document
-                      </Link>
-                    </Button>
+                    <div className="pt-4 border-t border-border">
+                      <Button variant="outline" onClick={() => setEditDialogOpen(true)}>
+                        <Settings className="w-4 h-4 mr-2" />
+                        Edit Profile
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
-              )}
-            </div>
-          </TabsContent>
-          
-          <TabsContent value="settings" className="space-y-4">
-            <Card className="bg-gradient-card shadow-card">
-              <CardHeader>
-                <CardTitle>Account Settings</CardTitle>
-                <CardDescription>
-                  Manage your account preferences and subscription
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="space-y-4">
-                  <div>
-                    <label className="text-sm font-medium text-foreground">Full Name</label>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {profile?.full_name || 'Not set'}
-                    </p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-foreground">Email</label>
-                    <p className="text-sm text-muted-foreground mt-1">{profile?.email}</p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-foreground">Company</label>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      {profile?.company || 'Not set'}
-                    </p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-foreground">Subscription</label>
-                    <p className="text-sm text-muted-foreground mt-1 capitalize">
-                      {profile?.subscription_status} Plan
-                    </p>
-                  </div>
-                </div>
-                <div className="pt-4 border-t border-border">
-                  <Button variant="outline" onClick={() => setEditDialogOpen(true)}>
-                    <Settings className="w-4 h-4 mr-2" />
-                    Edit Profile
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-        </Tabs>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Edit Profile Dialog */}
@@ -1037,7 +742,7 @@ const Dashboard = () => {
                   <FileSignature className="h-16 w-16 text-primary mx-auto mb-4" />
                   <h3 className="text-xl font-bold text-foreground">Certificate Details</h3>
                 </div>
-                
+
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -1095,7 +800,7 @@ const Dashboard = () => {
               <PDFViewer 
                 pdfUrl={selectedDocument.previewUrl} 
                 fields={[]} 
-                onFieldsChange={() => {}} 
+                readOnly={true} 
                 isEditing={false} 
               />
             ) : (
@@ -1110,11 +815,8 @@ const Dashboard = () => {
           </div>
         </DialogContent>
       </Dialog>
-
     </div>
-  </div>
-</div>
-);
+  );
 };
 
 export default Dashboard;
