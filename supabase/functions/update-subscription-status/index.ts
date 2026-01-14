@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -29,6 +30,12 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
+    // Check rate limiting (20 requests per minute per admin)
+    const rateLimitResult = await checkRateLimit(user.id, 20, 60);
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
+    }
+
     const { userId, newStatus } = await req.json();
 
     if (!userId || !newStatus) {
@@ -43,6 +50,19 @@ serve(async (req) => {
     if (updateError) {
       throw updateError;
     }
+
+    // Log subscription status change in audit logs
+    await supabaseClient.from('audit_logs').insert({
+      action: 'subscription_status_updated',
+      entity_type: 'user',
+      entity_id: userId,
+      user_id: user.id,
+      details: JSON.stringify({
+        oldStatus: 'unknown',
+        newStatus,
+        updatedBy: user.id
+      })
+    });
 
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { createClient } from '@supabase/supabase-js';
 import { cors } from 'hono/cors';
+import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 export const corsOptions = {
   origin: ['http://localhost:3000', 'https://your-deployed-app.com'],
@@ -106,6 +107,13 @@ app.post('/', async (c) => {
   try {
     const authHeader = c.req.header('Authorization');
     const user = await getUserFromAuth(authHeader);
+    
+    // Check rate limiting (20 requests per minute per user)
+    const rateLimitResult = await checkRateLimit(user.id, 20, 60);
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
+    }
+    
     const requestBody = await c.req.json();
     
     const validation = validateRequest(requestBody);

@@ -1,11 +1,8 @@
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-import { cors } from 'hono/cors';
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from '@supabase/supabase-js';
 import { PDFDocument, PDFFont, PDFFontFactory, PDFPage, rgb, StandardFonts } from 'pdf-lib';
 import { format } from 'date-fns';
-import { join } from 'path';
-import { readFile } from 'fs/promises';
+import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 
 // Initialize server and middleware
 const app = new Hono();
@@ -13,8 +10,8 @@ app.use('*', cors());
 
 // Initialize Supabase client
 const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+  Deno.env.get('SUPABASE_URL') || '',
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 );
 
 // Function to fetch a file from Supabase Storage
@@ -286,9 +283,89 @@ async function generateAuditTrailPdf(
   }
 }
 
+// Verify user authorization
+async function verifyUserAccessToAuditTrail(signatureRequestId: string, authHeader: string | null): Promise<{ authorized: boolean; userId?: string; isAdmin?: boolean }> {
+  if (!authHeader) {
+    return { authorized: false };
+  }
+
+  const authToken = authHeader.replace('Bearer ', '');
+  
+  // First check if it's a service role key
+  if (authToken === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')) {
+    return { authorized: true, userId: 'service-role', isAdmin: true };
+  }
+
+  // Verify user token
+  const { data: { user }, error: userError } = await supabase.auth.getUser(authToken);
+  if (userError || !user) {
+    return { authorized: false };
+  }
+
+  // Check if user is admin
+  const { data: userRole } = await supabase
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', user.id)
+    .eq('role', 'admin')
+    .single();
+
+  if (userRole) {
+    return { authorized: true, userId: user.id, isAdmin: true };
+  }
+
+  // Check if user is the sender of the signature request
+  const { data: signatureRequest } = await supabase
+    .from('signature_requests')
+    .select('sender_id')
+    .eq('id', signatureRequestId)
+    .single();
+
+  if (signatureRequest && signatureRequest.sender_id === user.id) {
+    return { authorized: true, userId: user.id, isAdmin: false };
+  }
+
+  // Check if user is a recipient of the signature request
+  const { data: recipient } = await supabase
+    .from('signature_recipients')
+    .select('id')
+    .eq('signature_request_id', signatureRequestId)
+    .eq('user_id', user.id)
+    .single();
+
+  if (recipient) {
+    return { authorized: true, userId: user.id, isAdmin: false };
+  }
+
+  return { authorized: false };
+}
+
 // Main API endpoint
 app.post('/', async (c) => {
   try {
+    // Check authorization
+    const authHeader = c.req.header('Authorization');
+    if (!authHeader) {
+      return c.json({ error: 'Authorization header is required' }, 401);
+    }
+
+    // Verify user has access to this audit trail
+    const authCheck = await verifyUserAccessToAuditTrail('', authHeader);
+    if (!authCheck.authorized) {
+      return c.json({ error: 'Unauthorized access to audit trail' }, 403);
+    }
+
+    // Rate limiting (10 requests per minute per user)
+    const userId = authCheck.userId || 'anonymous';
+    const rateLimitResult = await checkRateLimit(userId, 10, 60);
+    
+    if (!rateLimitResult.allowed) {
+      return c.json({ 
+        error: 'Rate limit exceeded',
+        retryAfter: Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000)
+      }, 429);
+    }
+
     // Parse request body
     const body = await c.req.json();
     const { signatureRequestId } = body;
@@ -296,6 +373,12 @@ app.post('/', async (c) => {
     // Validate required parameters
     if (!signatureRequestId) {
       return c.json({ error: 'signatureRequestId is required' }, 400);
+    }
+
+    // Re-verify user has access to this specific audit trail
+    const specificAuthCheck = await verifyUserAccessToAuditTrail(signatureRequestId, authHeader);
+    if (!specificAuthCheck.authorized) {
+      return c.json({ error: 'Unauthorized access to audit trail' }, 403);
     }
 
     // Get signature request details
@@ -385,11 +468,21 @@ app.post('/', async (c) => {
         })
       });
 
+      // Add security headers
+      const securityHeaders = {
+        'Content-Security-Policy': "default-src 'self'",
+        'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'X-XSS-Protection': '1; mode=block',
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        'Referrer-Policy': 'strict-origin-when-cross-origin'
+      };
+
       return c.json({
         success: true,
         message: 'Audit trail generated successfully',
         auditTrailUrl
-      });
+      }, 200, securityHeaders);
 
     } catch (pdfError) {
       console.error('Error generating audit trail:', pdfError);
@@ -404,7 +497,15 @@ app.post('/', async (c) => {
 
 // Health check endpoint
 app.get('/health', (c) => {
-  return c.json({ status: 'ok' });
+  const securityHeaders = {
+    'Content-Security-Policy': "default-src 'self'",
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'X-XSS-Protection': '1; mode=block',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Referrer-Policy': 'strict-origin-when-cross-origin'
+  };
+  return c.json({ status: 'ok' }, 200, securityHeaders);
 });
 
 export default serve(app);

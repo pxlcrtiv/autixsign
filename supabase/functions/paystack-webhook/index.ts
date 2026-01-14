@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifyPaystackSignature } from "../_shared/verifyPaystackSignature.ts";
+import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 // Create a Supabase client
 const supabaseClient = createClient(
@@ -23,6 +24,25 @@ const handler = async (req: Request) => {
   }
 
   try {
+    // Check request size (max 1MB for webhooks)
+    const contentLength = req.headers.get('content-length');
+    if (contentLength && parseInt(contentLength) > 1 * 1024 * 1024) {
+      return new Response(
+        JSON.stringify({ error: 'Request too large. Maximum size is 1MB' }),
+        { 
+          status: 413,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        }
+      );
+    }
+
+    // Rate limiting for webhooks (100 requests per minute globally)
+    const rateLimitResult = await checkRateLimit('global:webhook', 100, 60);
+    
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
+    }
+
     // Get the event payload and signature
     const payload = await req.text();
     const signature = req.headers.get('x-paystack-signature');
@@ -52,6 +72,22 @@ const handler = async (req: Request) => {
 
     // Parse the event
     const event = JSON.parse(payload);
+
+    // Replay attack prevention: Check event timestamp
+    const eventTimestamp = new Date(event.created_at || event.paidAt);
+    const now = new Date();
+    const maxTimeDifference = 5 * 60 * 1000; // 5 minutes
+
+    if (now.getTime() - eventTimestamp.getTime() > maxTimeDifference) {
+      console.error('Event too old, possible replay attack:', event.id);
+      return new Response(
+        JSON.stringify({ error: 'Event too old' }),
+        { 
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        }
+      );
+    }
 
     // Handle charge.success event
     if (event.event === 'charge.success') {

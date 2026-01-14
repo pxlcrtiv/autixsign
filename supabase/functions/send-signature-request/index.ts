@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
+import { checkRateLimit, sendRateLimitResponse, validateRequestSize } from "../_shared/rateLimiter.ts";
 
 // Initialize environment variables
 const SUPABASE_URL = process.env.SUPABASE_URL!;
@@ -11,12 +12,24 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+// Maximum recipients per request
+const MAX_RECIPIENTS = 50;
+
 export default async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
   try {
+    // Validate request size (max 5MB)
+    const sizeValidation = await validateRequestSize(req, 5 * 1024 * 1024);
+    if (!sizeValidation.valid) {
+      return new Response(
+        JSON.stringify({ error: 'Request too large' }),
+        { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     const supabaseClient = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
@@ -36,7 +49,25 @@ export default async (req) => {
       throw new Error("Unauthorized");
     }
 
+    // Check rate limiting (20 requests per minute per user)
+    const rateLimitResult = await checkRateLimit(user.id, 20, 60);
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
+    }
+
     const { documentId, title, message, recipients, expiresAt, watermark } = await req.json();
+
+    // Validate recipient count
+    if (!recipients || !Array.isArray(recipients) || recipients.length === 0) {
+      throw new Error("At least one recipient is required");
+    }
+
+    if (recipients.length > MAX_RECIPIENTS) {
+      return new Response(
+        JSON.stringify({ error: `Maximum ${MAX_RECIPIENTS} recipients allowed per request` }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     console.log("Creating signature request for document:", documentId);
 

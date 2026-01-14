@@ -2,10 +2,17 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
 import { EnhancedCertificate } from './enhanced-certificate.ts';
+import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Content-Security-Policy": "default-src 'self'",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "X-XSS-Protection": "1; mode=block",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Referrer-Policy": "strict-origin-when-cross-origin"
 };
 
 // Create a Supabase client with the service role key
@@ -488,12 +495,8 @@ async function getSignatureCertificates(signatureId: string): Promise<any> {
 }
 
 // Verify user access to generate a certificate
-// Rate limiting check
-async function checkRateLimit(operation: string, authHeader: string | null) {
-  // In a real implementation, you would use a Redis store or similar
-  // For this implementation, we'll use a simple in-memory approach (not suitable for production)
-  // Production implementation should use a persistent store like Redis
-  
+// Rate limiting check using Redis
+async function checkRateLimitForCertificate(operation: string, authHeader: string | null, req: Request) {
   // Extract user ID or IP for rate limiting
   let identifier = 'anonymous';
   if (authHeader) {
@@ -504,41 +507,12 @@ async function checkRateLimit(operation: string, authHeader: string | null) {
     }
   } else {
     // Use IP address as identifier if no auth
-    // Note: In real production, you'd need to extract the real IP from headers
-    identifier = 'anonymous'; // Placeholder
+    identifier = await getClientIP(req);
   }
   
-  const key = `${operation}:${identifier}`;
-  const now = Date.now();
-  
-  // Get current rate limit data (simulated with a simple in-memory store)
-  const current = rateLimitStore.get(key) || { count: 0, resetTime: now + 60000 }; // 1 minute window
-  
-  // Check if reset time has passed
-  if (now > current.resetTime) {
-    current.count = 0;
-    current.resetTime = now + 60000; // Reset to 1 minute from now
-  }
-  
-  // Increment count
-  current.count++;
-  
-  // Store updated rate limit data
-  rateLimitStore.set(key, current);
-  
-  // Define limits (10 requests per minute per user/IP)
-  const maxRequests = 10;
-  
-  return {
-    allowed: current.count <= maxRequests,
-    count: current.count,
-    remaining: Math.max(0, maxRequests - current.count),
-    resetTime: current.resetTime
-  };
+  // Use shared rate limiter with Redis
+  return await checkRateLimit(identifier, 5, 60); // 5 requests per minute
 }
-
-// In-memory rate limit store (should be replaced with Redis in production)
-const rateLimitStore = new Map();
 
 async function verifyUserAccessToCertificate(entityId: string, entityType: 'signature' | 'document', authHeader: string | null) {
   if (!authHeader) {
@@ -658,12 +632,9 @@ async function handler(req: Request): Promise<Response> {
     switch (endpoint) {
       case 'signature': {
         // Implement rate limiting
-        const rateLimitResult = await checkRateLimit('certificate-generation', authHeader);
+        const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
         if (!rateLimitResult.allowed) {
-          return new Response(
-            JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
-            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
+          return sendRateLimitResponse(rateLimitResult);
         }
 
         const { signatureId, certificateType = 'standard' } = await req.json();
@@ -694,12 +665,9 @@ async function handler(req: Request): Promise<Response> {
 
       case 'enhanced-signature': {
         // Implement rate limiting
-        const rateLimitResult = await checkRateLimit('certificate-generation', authHeader);
+        const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
         if (!rateLimitResult.allowed) {
-          return new Response(
-            JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
-            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
+          return sendRateLimitResponse(rateLimitResult);
         }
 
         const { signatureId } = await req.json();
@@ -725,12 +693,9 @@ async function handler(req: Request): Promise<Response> {
 
       case 'document': {
         // Implement rate limiting
-        const rateLimitResult = await checkRateLimit('certificate-generation', authHeader);
+        const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
         if (!rateLimitResult.allowed) {
-          return new Response(
-            JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
-            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
+          return sendRateLimitResponse(rateLimitResult);
         }
 
         const { documentId, certificateType = 'standard' } = await req.json();
@@ -760,6 +725,12 @@ async function handler(req: Request): Promise<Response> {
       }
 
       case 'enhanced-document': {
+        // Implement rate limiting
+        const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
+        if (!rateLimitResult.allowed) {
+          return sendRateLimitResponse(rateLimitResult);
+        }
+
         const { documentId } = await req.json();
         if (!documentId) {
           throw new Error('documentId is required');

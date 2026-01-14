@@ -1,45 +1,12 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
+import { checkRateLimit, getClientIP, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
-
-// Rate limiting store
-const rateLimitStore = new Map();
-
-// Rate limiting check
-async function checkRateLimit(clientIp: string) {
-  const key = `complete-signature:${clientIp}`;
-  const now = Date.now();
-  
-  // Get current rate limit data
-  const current = rateLimitStore.get(key) || { count: 0, resetTime: now + 60000 }; // 1 minute window
-  
-  // Check if reset time has passed
-  if (now > current.resetTime) {
-    current.count = 0;
-    current.resetTime = now + 60000; // Reset to 1 minute from now
-  }
-  
-  // Increment count
-  current.count++;
-  
-  // Store updated rate limit data
-  rateLimitStore.set(key, current);
-  
-  // Define limits (10 requests per minute per IP)
-  const maxRequests = 10;
-  
-  return {
-    allowed: current.count <= maxRequests,
-    count: current.count,
-    remaining: Math.max(0, maxRequests - current.count),
-    resetTime: current.resetTime
-  };
-}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -48,20 +15,12 @@ serve(async (req) => {
 
   try {
     // Get client IP for rate limiting
-    const forwardedFor = req.headers.get("x-forwarded-for");
-    const realIp = req.headers.get("x-real-ip");
-    const clientIp = forwardedFor ? forwardedFor.split(",")[0].trim() : realIp || "unknown";
+    const clientIp = await getClientIP(req);
 
-    // Check rate limiting first
-    const rateLimitResult = await checkRateLimit(clientIp);
+    // Check rate limiting (20 requests per minute per IP)
+    const rateLimitResult = await checkRateLimit(clientIp, 20, 60);
     if (!rateLimitResult.allowed) {
-      return new Response(
-        JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }),
-        { 
-          status: 429, 
-          headers: { ...corsHeaders, "Content-Type": "application/json" } 
-        }
-      );
+      return sendRateLimitResponse(rateLimitResult);
     }
 
     const supabaseClient = createClient(

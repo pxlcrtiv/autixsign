@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
+import { checkRateLimit, sendRateLimitResponse, getClientIP, validateRequestSize } from "../_shared/rateLimiter.ts";
 
 // Initialize Supabase client
 const supabaseClient = createClient(
@@ -15,6 +16,16 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
 };
 
+// Security headers
+const securityHeaders = {
+  'Content-Security-Policy': "default-src 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'X-XSS-Protection': '1; mode=block',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'Referrer-Policy': 'strict-origin-when-cross-origin'
+};
+
 // Main handler
 const handler = async (req: Request) => {
   // Handle OPTIONS requests for CORS
@@ -23,6 +34,43 @@ const handler = async (req: Request) => {
   }
 
   try {
+    // Validate request size (max 1MB)
+    const sizeValidation = await validateRequestSize(req, 1 * 1024 * 1024);
+    if (!sizeValidation.valid) {
+      return new Response(
+        JSON.stringify({ error: 'Request too large' }),
+        { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Authenticate using FUNCTION_SECRET
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const token = authHeader.replace('Bearer ', '');
+    const functionSecret = Deno.env.get('FUNCTION_SECRET');
+
+    if (!functionSecret || token !== functionSecret) {
+      return new Response(
+        JSON.stringify({ error: 'Invalid authentication' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Get client IP for rate limiting
+    const clientIp = await getClientIP(req);
+
+    // Check rate limiting (50 requests per minute per IP)
+    const rateLimitResult = await checkRateLimit(clientIp, 50, 60);
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
+    }
+
     const { pathname } = new URL(req.url);
 
     // Generate legal timestamp for a document or signature
@@ -33,7 +81,7 @@ const handler = async (req: Request) => {
       if (!documentId && !signatureId) {
         return new Response(
           JSON.stringify({ error: 'Either documentId or signatureId is required' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -42,7 +90,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(timestampResult),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -54,7 +102,7 @@ const handler = async (req: Request) => {
       if (!timestampId) {
         return new Response(
           JSON.stringify({ error: 'timestampId is required' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -63,7 +111,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(verificationResult),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -75,7 +123,7 @@ const handler = async (req: Request) => {
       if (!documentId) {
         return new Response(
           JSON.stringify({ error: 'documentId is required' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -84,7 +132,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(timestamps),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -92,7 +140,7 @@ const handler = async (req: Request) => {
     if (pathname === '/health') {
       return new Response(
         JSON.stringify({ status: 'ok' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 

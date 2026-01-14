@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -9,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { Upload, Clock, CheckCircle, PenTool, LogOut, Plus, Download, Send, FileSignature, Bell, X, Info, Settings, FileText } from "lucide-react";
+import { Upload, Clock, CheckCircle, PenTool, LogOut, Plus, Download, Send, FileSignature, Bell, X, Info, Settings, FileText, ChevronLeft, ChevronRight } from "lucide-react";
 import PDFViewer from '../components/PDFViewer';
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
@@ -20,7 +21,7 @@ interface UserProfile {
   full_name: string | null;
   email: string;
   company: string | null;
-  subscription_status: string;
+  subscription_status: string | null;
   subscription_expires_at: string | null;
   created_at: string;
 }
@@ -29,94 +30,151 @@ interface Document {
   id: string;
   title: string;
   file_path: string;
+  file_name: string;
+  file_size: number;
   created_at: string;
   updated_at: string;
   status: string;
-  created_by: string;
-  previewUrl?: string;
+  user_id: string;
 }
 
 const Dashboard = () => {
   const { user, signOut } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'documents' | 'requests' | 'activity' | 'settings'>('documents');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
-  const [signatureRequests, setSignatureRequests] = useState<any[]>([]);
+  const [totalDocuments, setTotalDocuments] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  interface SignatureRecipient {
+    name: string;
+    email: string;
+    status: string;
+  }
+
+  interface SignatureRequest {
+    id: string;
+    documentTitle: string;
+    status: string;
+    recipients: SignatureRecipient[];
+    created_at: string;
+  }
+
+  const [signatureRequests, setSignatureRequests] = useState<SignatureRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editForm, setEditForm] = useState({
     full_name: '',
     company: ''
   });
+  interface Certificate {
+    id: string;
+    documentTitle: string;
+    status: string;
+    created_at: string;
+    hash: string;
+  }
+
   const [certificateModalOpen, setCertificateModalOpen] = useState<boolean>(false);
-  const [selectedCertificate, setSelectedCertificate] = useState<any>(null);
+  const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
   const [verifying, setVerifying] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [previewModalOpen, setPreviewModalOpen] = useState<boolean>(false);
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
-  const [confirmationDialogOpen, setConfirmationDialogOpen] = useState(false);
-  const [confirmationAction, setConfirmationAction] = useState<(() => void) | null>(null);
-  const [confirmationContent, setConfirmationContent] = useState({ title: '', description: '' });
+
+  // Calculate total pages
+  const totalPages = Math.ceil(totalDocuments / pageSize);
 
   useEffect(() => {
     if (user) {
       fetchUserData();
     }
-  }, [user]);
+  }, [user, currentPage]);
 
   const fetchUserData = async () => {
+    if (!user?.id) return;
+
     try {
       setLoading(true);
-      // Mock data for demonstration
-      const mockProfile: UserProfile = {
-        id: user?.id || '',
-        full_name: 'John Doe',
-        email: user?.email || 'john@example.com',
-        company: 'Example Corp',
-        subscription_status: 'free',
-        subscription_expires_at: null,
-        created_at: new Date().toISOString()
-      };
 
-      const mockDocuments: Document[] = [
-        {
-          id: '1',
-          title: 'Contract.pdf',
-          file_path: '/contract.pdf',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          status: 'completed',
-          created_by: user?.id || ''
-        },
-        {
-          id: '2',
-          title: 'Proposal.pdf',
-          file_path: '/proposal.pdf',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          status: 'sent',
-          created_by: user?.id || ''
-        }
-      ];
+      // Fetch user profile
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('user_id', user.id)
+        .single();
 
-      const mockRequests = [
-        {
-          id: '1',
-          documentTitle: 'Contract.pdf',
-          status: 'completed',
-          recipients: [{ name: 'Jane Smith', email: 'jane@example.com', status: 'signed' }],
-          created_at: new Date().toISOString()
-        }
-      ];
+      if (profileError) {
+        console.error('Error fetching profile:', profileError);
+        throw profileError;
+      }
 
-      setProfile(mockProfile);
-      setDocuments(mockDocuments);
-      setSignatureRequests(mockRequests);
+      // Fetch total count of documents
+      const { count: totalCount, error: countError } = await supabase
+        .from('documents')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id);
+
+      if (countError) {
+        console.error('Error counting documents:', countError);
+      }
+
+      setTotalDocuments(totalCount || 0);
+
+      // Fetch user documents with pagination
+      const from = (currentPage - 1) * pageSize;
+      const to = from + pageSize - 1;
+
+      const { data: documentsData, error: documentsError } = await supabase
+        .from('documents')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('updated_at', { ascending: false })
+        .range(from, to);
+
+      if (documentsError) {
+        console.error('Error fetching documents:', documentsError);
+        throw documentsError;
+      }
+
+      // Fetch signature requests where user is the sender
+      const { data: requestsData, error: requestsError } = await supabase
+        .from('signature_requests')
+        .select(`
+          *,
+          documents!inner(title),
+          signature_recipients(name, email, status, signed_at)
+        `)
+        .eq('sender_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(20); // Limit signature requests to 20
+
+      if (requestsError) {
+        console.error('Error fetching signature requests:', requestsError);
+        throw requestsError;
+      }
+
+      // Transform signature requests data
+      const transformedRequests = requestsData.map((request: any) => ({
+        id: request.id,
+        documentTitle: request.documents?.title || 'Unknown Document',
+        status: request.status,
+        recipients: request.signature_recipients || [],
+        created_at: request.created_at,
+        expires_at: request.expires_at,
+        completed_at: request.completed_at
+      }));
+
+      setProfile(profileData);
+      setDocuments(documentsData || []);
+      setSignatureRequests(transformedRequests);
       setEditForm({
-        full_name: mockProfile.full_name || '',
-        company: mockProfile.company || ''
+        full_name: profileData?.full_name || '',
+        company: profileData?.company || ''
       });
     } catch (error) {
       console.error('Error fetching user data:', error);
@@ -130,9 +188,32 @@ const Dashboard = () => {
     }
   };
 
+  // Handle page change
+  const handlePageChange = (newPage: number) => {
+    setCurrentPage(newPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleDownloadDocument = async (doc: Document) => {
     try {
-      console.log('Downloading document:', doc.title);
+      // Get public URL from Supabase Storage
+      const { data, error } = await supabase
+        .storage
+        .from('documents')
+        .createSignedUrl(doc.file_path, 60); // URL valid for 60 seconds
+
+      if (error) {
+        throw error;
+      }
+
+      // Create a temporary link to download the file
+      const link = document.createElement('a');
+      link.href = data.signedUrl;
+      link.download = doc.file_name;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
       toast({
         title: 'Document downloaded',
         description: `Successfully downloaded ${doc.title}`,
@@ -148,8 +229,25 @@ const Dashboard = () => {
   };
 
   const handleEditProfile = async () => {
+    if (!user?.id) return;
+
     try {
-      // Mock update profile
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: editForm.full_name,
+          company: editForm.company,
+          updated_at: new Date().toISOString()
+        })
+        .eq('user_id', user.id);
+
+      if (error) {
+        throw error;
+      }
+
+      // Invalidate profile cache
+      queryClient.invalidateQueries({ queryKey: ['profile', user.id] });
+
       setProfile(prev => prev ? {
         ...prev,
         full_name: editForm.full_name,
@@ -180,16 +278,43 @@ const Dashboard = () => {
 
   const handleResendRequest = async (requestId: string) => {
     try {
-      console.log('Resending request:', requestId);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        throw new Error('Not authenticated');
+      }
+
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/resend-signature-request`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ requestId }),
+        }
+      );
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to resend request');
+      }
+
+      // Invalidate cache
+      queryClient.invalidateQueries({ queryKey: ['signature-requests', user?.id] });
+
       toast({
         title: 'Request resent',
         description: 'The signature request has been sent again',
       });
+
+      // Refresh data to update status
+      await fetchUserData();
     } catch (error) {
       console.error('Error resending request:', error);
       toast({
         title: 'Failed to resend',
-        description: 'Please try again later',
+        description: error instanceof Error ? error.message : 'Please try again later',
         variant: 'destructive',
       });
     }
@@ -197,16 +322,43 @@ const Dashboard = () => {
 
   const handleVoidRequest = async (requestId: string) => {
     try {
-      console.log('Voiding request:', requestId);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        throw new Error('Not authenticated');
+      }
+
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/void-signature-request`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ requestId }),
+        }
+      );
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to void request');
+      }
+
+      // Invalidate cache
+      queryClient.invalidateQueries({ queryKey: ['signature-requests', user?.id] });
+
       toast({
         title: 'Request voided',
         description: 'The signature request has been voided',
       });
+
+      // Refresh data to update status
+      await fetchUserData();
     } catch (error) {
       console.error('Error voiding request:', error);
       toast({
         title: 'Failed to void',
-        description: 'Please try again later',
+        description: error instanceof Error ? error.message : 'Please try again later',
         variant: 'destructive',
       });
     }
@@ -215,47 +367,86 @@ const Dashboard = () => {
   const handleValidateSignature = async (documentId: string) => {
     try {
       setVerifying(true);
-      // Mock validation
-      setTimeout(() => {
-        setSelectedCertificate({
-          id: 'cert-123',
-          documentTitle: 'Contract.pdf',
-          status: 'active',
-          created_at: new Date().toISOString(),
-          hash: 'abc123def456ghi789'
-        });
-        setCertificateModalOpen(true);
-        setVerifying(false);
-      }, 1000);
+
+      // Fetch certificate for the document
+      const { data: certificateData, error: certificateError } = await supabase
+        .from('certificates')
+        .select('*')
+        .eq('document_id', documentId)
+        .order('generated_at', { ascending: false })
+        .limit(1)
+        .single();
+
+      if (certificateError) {
+        throw new Error('No certificate found for this document');
+      }
+
+      const document = documents.find(doc => doc.id === documentId);
+
+      setSelectedCertificate({
+        id: certificateData.id,
+        documentTitle: document?.title || 'Unknown Document',
+        status: certificateData.status,
+        created_at: certificateData.generated_at,
+        hash: certificateData.hash_value
+      });
+      setCertificateModalOpen(true);
     } catch (error) {
       console.error('Error validating signature:', error);
       toast({
         title: 'Validation failed',
-        description: 'Please try again later',
+        description: error instanceof Error ? error.message : 'Please try again later',
         variant: 'destructive',
       });
+    } finally {
       setVerifying(false);
     }
   };
 
   const handleVerifyCertificate = async () => {
+    if (!selectedCertificate) return;
+
     try {
       setVerifying(true);
-      // Mock verification
-      setTimeout(() => {
+
+      const response = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generate-certificate/verify`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ certificateId: selectedCertificate.id }),
+        }
+      );
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to verify certificate');
+      }
+
+      const data = await response.json();
+
+      if (data.isValid) {
         toast({
           title: 'Certificate verified',
           description: 'The document certificate is valid',
         });
-        setVerifying(false);
-      }, 1000);
+      } else {
+        toast({
+          title: 'Certificate invalid',
+          description: data.reason || 'The certificate could not be verified',
+          variant: 'destructive',
+        });
+      }
     } catch (error) {
       console.error('Error verifying certificate:', error);
       toast({
         title: 'Verification failed',
-        description: 'Please try again later',
+        description: error instanceof Error ? error.message : 'Please try again later',
         variant: 'destructive',
       });
+    } finally {
       setVerifying(false);
     }
   };
@@ -275,11 +466,19 @@ const Dashboard = () => {
 
   const getSubscriptionProgress = () => {
     if (!profile) return 0;
-    const maxDocuments = 
-      profile.subscription_status === 'free' ? 2 : 
+    const maxDocuments =
+      profile.subscription_status === 'free' ? 2 :
       profile.subscription_status === 'monthly' ? 100 :
       profile.subscription_status === 'bimonthly' ? 200 : 1500;
     return Math.min((documents.length / maxDocuments) * 100, 100);
+  };
+
+  const getDocumentPreviewUrl = (doc: Document): string => {
+    const { data } = supabase
+      .storage
+      .from('documents')
+      .getPublicUrl(doc.file_path);
+    return data.publicUrl;
   };
 
   if (loading) {
@@ -329,7 +528,7 @@ const Dashboard = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-          <Card className="bg-gradient-card shadow-card">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Total Documents</CardTitle>
               <FileText className="h-4 w-4 text-muted-foreground" />
@@ -339,7 +538,7 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-card shadow-card">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Completed</CardTitle>
               <CheckCircle className="h-4 w-4 text-muted-foreground" />
@@ -351,7 +550,7 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-card shadow-card">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Pending</CardTitle>
               <Clock className="h-4 w-4 text-muted-foreground" />
@@ -363,7 +562,7 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-card shadow-card">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Signature Requests</CardTitle>
               <FileSignature className="h-4 w-4 text-muted-foreground" />
@@ -375,7 +574,7 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="bg-gradient-card shadow-card">
+          <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Pending Signatures</CardTitle>
               <Bell className="h-4 w-4 text-muted-foreground" />
@@ -403,8 +602,8 @@ const Dashboard = () => {
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-sm font-medium text-foreground">Document Usage</span>
                   <span className="text-sm text-muted-foreground">
-                    {documents.length} / {getSubscriptionProgress() === 0 ? 0 : 
-                      profile?.subscription_status === 'free' ? 2 : 
+                    {documents.length} / {getSubscriptionProgress() === 0 ? 0 :
+                      profile?.subscription_status === 'free' ? 2 :
                       profile?.subscription_status === 'monthly' ? 100 :
                       profile?.subscription_status === 'bimonthly' ? 200 : 1500
                     }
@@ -412,10 +611,10 @@ const Dashboard = () => {
                 </div>
                 <Progress value={getSubscriptionProgress()} className="h-2" />
               </div>
-              {profile?.subscription_status === 'free' && (
+              {!profile?.subscription_status || profile.subscription_status === 'free' && (
                 <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                   <p className="text-sm text-yellow-800">
-                    You're on the free plan with limited documents. 
+                    You're on the {profile?.subscription_status || 'free'} plan with limited documents.
                     <Link to="/billing" className="text-primary hover:underline ml-1">
                       Upgrade for unlimited access
                     </Link>
@@ -444,18 +643,45 @@ const Dashboard = () => {
             {/* Documents Tab */}
             {activeTab === 'documents' && (
               <div className="space-y-4">
-                <div className="flex justify-between items-center">
+                <div className="flex justify-between items-center flex-col md:flex-row gap-4">
                   <h2 className="text-2xl font-bold text-foreground">Documents</h2>
-                  <Button asChild className="bg-gradient-primary hover:opacity-90 transition-smooth">
-                    <Link to="/upload">
-                      <Plus className="w-4 h-4 mr-2" />
-                      New Document
-                    </Link>
-                  </Button>
+                  <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                    <div className="flex-1 sm:flex-initial relative">
+                      <Input
+                        placeholder="Search documents..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="pr-10"
+                      />
+                    </div>
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Filter by status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Statuses</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                        <SelectItem value="sent">Sent</SelectItem>
+                        <SelectItem value="draft">Draft</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button asChild className="bg-primary hover:bg-primary/90 transition-colors">
+                      <Link to="/upload">
+                        <Plus className="w-4 h-4 mr-2" />
+                        New Document
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
                 
                 <div className="space-y-4">
-                  {documents.map((doc) => (
+                  {documents
+                    .filter(doc => {
+                      const matchesSearch = doc.title.toLowerCase().includes(searchQuery.toLowerCase());
+                      const matchesStatus = statusFilter === 'all' || doc.status === statusFilter;
+                      return matchesSearch && matchesStatus;
+                    })
+                    .map((doc) => (
                     <Card key={doc.id} className="bg-gradient-card shadow-card">
                       <CardHeader className="pb-2">
                         <div className="flex justify-between items-start">
@@ -513,6 +739,63 @@ const Dashboard = () => {
                         </Button>
                       </CardContent>
                     </Card>
+                  )}
+
+                  {/* Pagination Controls */}
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-between mt-6">
+                      <p className="text-sm text-muted-foreground">
+                        Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalDocuments)} of {totalDocuments} documents
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handlePageChange(currentPage - 1)}
+                          disabled={currentPage === 1}
+                          className="transition-all duration-200"
+                        >
+                          <ChevronLeft className="w-4 h-4 mr-1" />
+                          Previous
+                        </Button>
+                        <div className="flex items-center gap-1">
+                          {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                            let pageNum;
+                            if (totalPages <= 5) {
+                              pageNum = i + 1;
+                            } else if (currentPage <= 3) {
+                              pageNum = i + 1;
+                            } else if (currentPage >= totalPages - 2) {
+                              pageNum = totalPages - 4 + i;
+                            } else {
+                              pageNum = currentPage - 2 + i;
+                            }
+
+                            return (
+                              <Button
+                                key={pageNum}
+                                variant={currentPage === pageNum ? "default" : "outline"}
+                                size="sm"
+                                onClick={() => handlePageChange(pageNum)}
+                                className="w-10 h-10 transition-all duration-200"
+                              >
+                                {pageNum}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handlePageChange(currentPage + 1)}
+                          disabled={currentPage === totalPages}
+                          className="transition-all duration-200"
+                        >
+                          Next
+                          <ChevronRight className="w-4 h-4 ml-1" />
+                        </Button>
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
@@ -668,7 +951,7 @@ const Dashboard = () => {
                       <div>
                         <label className="text-sm font-medium text-foreground">Subscription</label>
                         <p className="text-sm text-muted-foreground mt-1 capitalize">
-                          {profile?.subscription_status} Plan
+                          {profile?.subscription_status || 'free'} Plan
                         </p>
                       </div>
                     </div>
@@ -796,12 +1079,11 @@ const Dashboard = () => {
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4">
-            {selectedDocument && selectedDocument.previewUrl ? (
-              <PDFViewer 
-                pdfUrl={selectedDocument.previewUrl} 
-                fields={[]} 
-                readOnly={true} 
-                isEditing={false} 
+            {selectedDocument ? (
+              <PDFViewer
+                pdfUrl={getDocumentPreviewUrl(selectedDocument)}
+                fields={[]}
+                isEditing={false}
               />
             ) : (
               <div className="flex flex-col items-center justify-center h-64 text-center">

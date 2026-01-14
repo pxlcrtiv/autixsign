@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
+import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 // Initialize server and middleware
 const app = new Hono();
@@ -99,6 +100,13 @@ app.post('/', async (c) => {
     if (requestError || !signatureRequest) {
       console.error('Failed to fetch signature request:', requestError);
       return c.json({ error: 'Failed to fetch signature request' }, 404);
+    }
+
+    // Check rate limiting (30 requests per minute for scheduled, 10 for manual)
+    const isManual = recipientEmails.length > 0;
+    const rateLimitResult = await checkRateLimit(signatureRequest.sender_id, isManual ? 10 : 30, 60);
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
     }
 
     // Get sender details

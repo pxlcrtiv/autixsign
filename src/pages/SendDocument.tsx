@@ -13,13 +13,25 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle, FileSignature, FileText, Lock } from "lucide-react";
+import PDFViewer from "@/components/PDFViewer";
+import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle, FileSignature, FileText, Lock, Edit3, Eye } from "lucide-react";
 
 interface Recipient {
   id: string;
   name: string;
   email: string;
   role: "signer" | "approver" | "cc";
+}
+
+interface PDFField {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  type: 'signature' | 'text' | 'date' | 'checkbox';
+  required: boolean;
+  recipientIndex?: number;
 }
 
 export default function SendDocument() {
@@ -39,6 +51,9 @@ export default function SendDocument() {
   const [documentInfo, setDocumentInfo] = useState<any>(null);
   const [watermarkEnabled, setWatermarkEnabled] = useState<boolean>(false);
   const [watermarkText, setWatermarkText] = useState<string>('Confidential - Draft');
+  const [pdfFields, setPdfFields] = useState<PDFField[]>([]);
+  const [showFieldPlacement, setShowFieldPlacement] = useState(false);
+  const [pdfUrl, setPdfUrl] = useState<string>("");
 
   useEffect(() => {
     fetchDocuments();
@@ -52,8 +67,18 @@ export default function SendDocument() {
       if (doc && !title) {
         setTitle(doc.title || '');
       }
+
+      // Get PDF URL from Supabase Storage
+      if (doc?.file_path) {
+        const { data } = supabase
+          .storage
+          .from('documents')
+          .getPublicUrl(doc.file_path);
+        setPdfUrl(data.publicUrl);
+      }
     } else {
       setDocumentInfo(null);
+      setPdfUrl("");
     }
   }, [selectedDocument, documents, title]);
 
@@ -188,7 +213,7 @@ export default function SendDocument() {
       const selectedDate = new Date(expiresAt);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      
+
       if (selectedDate < today) {
         toast.error("Expiration date cannot be in the past");
         return;
@@ -212,7 +237,8 @@ export default function SendDocument() {
             enabled: watermarkEnabled,
             text: watermarkText,
             type: 'text'
-          }
+          },
+          fields: pdfFields.length > 0 ? pdfFields : undefined,
         },
       });
 
@@ -221,7 +247,7 @@ export default function SendDocument() {
       // Replace processing toast with success
       toast.dismiss();
       toast.success("Signature request sent successfully!");
-      
+
       // Add delay before navigation for the user to see the success message
       setTimeout(() => {
         navigate("/dashboard");
@@ -301,6 +327,59 @@ export default function SendDocument() {
                   <span className="text-xs opacity-80">Created on {new Date(documentInfo.created_at).toLocaleDateString()}</span>
                 </AlertDescription>
               </Alert>
+            )}
+
+            {/* PDF Field Placement */}
+            {documentInfo && pdfUrl && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Edit3 className="h-5 w-5 text-primary" />
+                    <Label className="text-sm font-medium">Signature Fields</Label>
+                    {pdfFields.length > 0 && (
+                      <Badge variant="outline" className="bg-primary/5 text-primary">
+                        {pdfFields.length} field{pdfFields.length > 1 ? 's' : ''}
+                      </Badge>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowFieldPlacement(!showFieldPlacement)}
+                    className="transition-all duration-200"
+                  >
+                    {showFieldPlacement ? (
+                      <>
+                        <Eye className="w-4 h-4 mr-2" />
+                        Hide Preview
+                      </>
+                    ) : (
+                      <>
+                        <Edit3 className="w-4 h-4 mr-2" />
+                        Add Fields
+                      </>
+                    )}
+                  </Button>
+                </div>
+
+                {showFieldPlacement && (
+                  <div className="space-y-2">
+                    <Alert className="bg-amber-50 border-amber-200">
+                      <HelpCircle className="h-4 w-4 text-amber-600 mr-2" />
+                      <AlertDescription className="text-amber-800 text-sm">
+                        Click on the document to add signature or text fields. Drag fields to reposition them. Fields will be assigned to recipients in order.
+                      </AlertDescription>
+                    </Alert>
+                    <PDFViewer
+                      pdfUrl={pdfUrl}
+                      fields={pdfFields}
+                      onFieldsUpdate={setPdfFields}
+                      isEditing={true}
+                      recipientCount={recipients.filter(r => r.role !== 'cc').length}
+                    />
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Request Title */}

@@ -1,11 +1,14 @@
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { PDFDocument, rgb, degrees } from 'pdf-lib';
+import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 
 // Initialize environment variables
-const SUPABASE_URL = process.env.SUPABASE_URL!;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-const RESEND_API_KEY = process.env.RESEND_API_KEY!;
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!;
+const FUNCTION_SECRET = Deno.env.get('FUNCTION_SECRET')!;
 
 // Initialize clients
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -191,8 +194,24 @@ async function addWatermarkToPdf(
   }
 }
 
-// Main API endpoint to process PDFs
-export default async (req: Request) => {
+// Authentication middleware
+async function authenticateRequest(req: Request): Promise<boolean> {
+  const authHeader = req.headers.get('Authorization');
+  
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    throw new Error('Unauthorized: Missing or invalid authorization header');
+  }
+  
+  const token = authHeader.substring(7);
+  
+  if (token !== FUNCTION_SECRET) {
+    throw new Error('Unauthorized: Invalid token');
+  }
+  
+  return true;
+}
+
+serve(async (req: Request) => {
   // Handle CORS
   const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -205,11 +224,34 @@ export default async (req: Request) => {
   }
 
   try {
-    // Parse request body
+    // 1. Authentication
+    await authenticateRequest(req);
+    
+    // 2. Check request size (max 20MB)
+    const contentLength = req.headers.get('content-length');
+    if (contentLength && parseInt(contentLength) > 20 * 1024 * 1024) {
+      return new Response(
+        JSON.stringify({ error: 'Request too large. Maximum size is 20MB' }),
+        { 
+          status: 413,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        }
+      );
+    }
+    
+    // 3. Rate limiting (5 requests per minute per IP)
+    const ip = await getClientIP(req);
+    const rateLimitResult = await checkRateLimit(ip, 5, 60);
+    
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
+    }
+    
+    // 4. Parse request body
     const body = await req.json();
     const { signatureRequestId } = body;
 
-    // Validate required parameters
+    // 5. Validate required parameters
     if (!signatureRequestId) {
       return new Response(JSON.stringify({ error: 'signatureRequestId is required' }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -217,7 +259,7 @@ export default async (req: Request) => {
       });
     }
 
-    // Get signature request details
+    // 6. Get signature request details
     const { data: signatureRequest, error: requestError } = await supabase
       .from('signature_requests')
       .select('id, title, document_path, sender_id, completed_at, document_id')
@@ -232,10 +274,10 @@ export default async (req: Request) => {
       });
     }
 
-    // Check if all recipients have signed
+    // 7. Check if all recipients have signed
     const { data: allRecipients, error: allRecipientsError } = await supabase
       .from('signature_recipients')
-      .select('id, signed_at, signature_image_path')
+      .select('id, signed_at, signature_image_path, email, name')
       .eq('signature_request_id', signatureRequestId);
 
     if (allRecipientsError || !allRecipients || allRecipients.length === 0) {
@@ -246,7 +288,7 @@ export default async (req: Request) => {
       });
     }
 
-    // Check if there are any unsigned recipients
+    // 8. Check if there are any unsigned recipients
     const unsignedRecipients = allRecipients.filter(r => !r.signed_at);
     if (unsignedRecipients.length > 0) {
       return new Response(JSON.stringify({
@@ -258,7 +300,7 @@ export default async (req: Request) => {
       });
     }
 
-    // Get signature fields to know where to place signatures
+    // 9. Get signature fields to know where to place signatures
     const { data: signatureFields, error: fieldsError } = await supabase
       .from('signature_fields')
       .select('id, x, y, width, height, page_number, recipient_index')
@@ -272,7 +314,7 @@ export default async (req: Request) => {
       });
     }
 
-    // If already completed, return existing document
+    // 10. If already completed, return existing document
     if (signatureRequest.completed_at) {
       // Check if there's already a completed document
       const { data: completedDoc, error: completedDocError } = await supabase
@@ -294,7 +336,7 @@ export default async (req: Request) => {
     }
 
     try {
-      // Fetch the original document
+      // 11. Fetch the original document
       const originalPdfBytes = await fetchPdfFromStorage(
         'documents',
         signatureRequest.document_path
@@ -302,7 +344,7 @@ export default async (req: Request) => {
 
       let processedPdfBytes = originalPdfBytes;
 
-      // Apply watermark if enabled for this document
+      // 12. Apply watermark if enabled for this document
       if (signatureRequest.document_id) {
         const { data: documentData, error: documentError } = await supabase
           .from('documents')
@@ -324,7 +366,7 @@ export default async (req: Request) => {
         }
       }
 
-      // Add each signature to the PDF
+      // 13. Add each signature to the PDF
       for (let i = 0; i < allRecipients.length; i++) {
         const recipient = allRecipients[i];
         const field = signatureFields.find(f => f.recipient_index === i);
@@ -356,7 +398,7 @@ export default async (req: Request) => {
         }
       }
 
-      // Upload the completed document
+      // 14. Upload the completed document
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
       const completedDocPath = `completed/${signatureRequestId}-${timestamp}.pdf`;
       
@@ -366,7 +408,7 @@ export default async (req: Request) => {
         processedPdfBytes
       );
 
-      // Update the database with completion info
+      // 15. Update the database with completion info
       const now = new Date().toISOString();
       
       // Update signature_requests table
@@ -404,7 +446,7 @@ export default async (req: Request) => {
           });
       }
 
-      // Get sender details
+      // 16. Get sender details
       const { data: sender, error: senderError } = await supabase
         .from('users')
         .select('full_name, email')
@@ -422,7 +464,7 @@ export default async (req: Request) => {
             const recipientName = isSender ? sender.full_name || 'Sender' : recipientData?.name || 'Recipient';
             
             await resend.emails.send({
-              from: `AutoSign <${process.env.EMAIL_FROM}>`,
+              from: `AutoSign <${Deno.env.get('EMAIL_FROM')}>`,
               to: email,
               subject: `Document Completed: ${signatureRequest.title}`,
               html: completedEmailTemplate({
@@ -440,12 +482,13 @@ export default async (req: Request) => {
         }
       }
 
-      // Log completion in audit logs
+      // 17. Log completion in audit logs
       await supabase.from('audit_logs').insert({
         action: 'document_processed',
         entity_type: 'signature_request',
         entity_id: signatureRequestId,
         user_id: signatureRequest.sender_id,
+        ip_address: ip,
         details: JSON.stringify({
           recipientCount: allRecipients.length,
           completedDocPath
@@ -471,9 +514,23 @@ export default async (req: Request) => {
     }
   } catch (error) {
     console.error('Error processing PDF:', error);
-    return new Response(JSON.stringify({ error: 'Failed to process PDF' }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      status: 500
-    });
+    
+    if (error.message.includes('Unauthorized')) {
+      return new Response(
+        JSON.stringify({ error: error.message }),
+        { 
+          status: 401,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        }
+      );
+    }
+    
+    return new Response(
+      JSON.stringify({ error: 'Failed to process PDF' }),
+      { 
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      }
+    );
   }
-};
+});

@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 // Initialize Supabase client
 const supabaseClient = createClient(
@@ -13,6 +14,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
 };
+
+// Maximum records per request
+const MAX_RECORDS_PER_REQUEST = 100;
 
 // Main handler
 const handler = async (req: Request) => {
@@ -35,7 +39,7 @@ const handler = async (req: Request) => {
       }
 
       const body = await req.json();
-      const { signatureRequestId } = body;
+      const { signatureRequestId, page = 1, limit = 50 } = body;
 
       if (!signatureRequestId) {
         return new Response(
@@ -43,6 +47,10 @@ const handler = async (req: Request) => {
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
+
+      // Validate pagination parameters
+      const validatedLimit = Math.min(Math.max(1, limit), MAX_RECORDS_PER_REQUEST);
+      const validatedPage = Math.max(1, page);
 
       // Verify the user has access to this signature request
       const hasAccess = await verifyUserAccessToSignatureRequest(signatureRequestId, req.headers.get('Authorization'));
@@ -53,8 +61,24 @@ const handler = async (req: Request) => {
         );
       }
 
-      // Get audit logs for the request
-      const logs = await getAuditLogsForRequest(signatureRequestId);
+      // Get user ID for rate limiting
+      const authBearer = authHeader.replace('Bearer ', '');
+      const { data: { user } } = await supabaseClient.auth.getUser(authBearer);
+      if (!user) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized' }),
+          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      // Check rate limiting (20 requests per minute per user)
+      const rateLimitResult = await checkRateLimit(user.id, 20, 60);
+      if (!rateLimitResult.allowed) {
+        return sendRateLimitResponse(rateLimitResult);
+      }
+
+      // Get audit logs for the request with pagination
+      const logs = await getAuditLogsForRequest(signatureRequestId, validatedPage, validatedLimit);
 
       return new Response(
         JSON.stringify(logs),
@@ -191,8 +215,8 @@ async function verifyUserAccessToSignatureRequest(signatureRequestId: string, au
   return false;
 }
 
-// Get all audit logs for a specific signature request
-async function getAuditLogsForRequest(signatureRequestId: string) {
+// Get all audit logs for a specific signature request with pagination
+async function getAuditLogsForRequest(signatureRequestId: string, page: number = 1, limit: number = 50) {
   try {
     // Fetch the signature request first to ensure it exists
     const { data: signatureRequest, error: requestError } = await supabaseClient
@@ -205,7 +229,10 @@ async function getAuditLogsForRequest(signatureRequestId: string) {
       throw new Error('Signature request not found');
     }
 
-    // Fetch audit logs with user information
+    // Calculate pagination offset
+    const offset = (page - 1) * limit;
+
+    // Fetch audit logs with user information and pagination
     const { data: logs, error: logsError } = await supabaseClient
       .from('audit_logs')
       .select(`
@@ -223,7 +250,14 @@ async function getAuditLogsForRequest(signatureRequestId: string) {
         )
       `)
       .eq('signature_request_id', signatureRequestId)
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .range(offset, offset + limit - 1);
+
+    // Get total count for pagination
+    const { count, error: countError } = await supabaseClient
+      .from('audit_logs')
+      .select('*', { count: 'exact', head: true })
+      .eq('signature_request_id', signatureRequestId);
 
     if (logsError) {
       throw logsError;
@@ -257,7 +291,12 @@ async function getAuditLogsForRequest(signatureRequestId: string) {
         status: signatureRequest.status
       },
       logs: formattedLogs,
-      totalCount: formattedLogs.length
+      pagination: {
+        page,
+        limit,
+        total: count || 0,
+        totalPages: Math.ceil((count || 0) / limit)
+      }
     };
   } catch (error) {
     console.error('Error fetching audit logs:', error);

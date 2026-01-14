@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { checkRateLimit, sendRateLimitResponse, getCachedData, setCachedData } from "../_shared/rateLimiter.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 
 serve(async (req) => {
@@ -29,6 +30,22 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
+    // Check rate limiting (30 requests per minute per admin)
+    const rateLimitResult = await checkRateLimit(user.id, 30, 60);
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
+    }
+
+    // Try to get cached data (5 minute TTL)
+    const cacheKey = `analytics:${user.id}`;
+    const cachedData = await getCachedData(cacheKey);
+    if (cachedData) {
+      return new Response(JSON.stringify(cachedData), {
+        headers: { ...corsHeaders, "Content-Type": "application/json", "X-Cache": "HIT" },
+        status: 200,
+      });
+    }
+
     const { data: users, error: usersError } = await supabaseClient.rpc('get_daily_user_signups');
     const { data: documents, error: documentsError } = await supabaseClient.rpc('get_daily_document_stats');
 
@@ -36,8 +53,13 @@ serve(async (req) => {
       throw usersError || documentsError;
     }
 
-    return new Response(JSON.stringify({ users, documents }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    const result = { users, documents };
+
+    // Cache the result for 5 minutes (300 seconds)
+    await setCachedData(cacheKey, result, 300);
+
+    return new Response(JSON.stringify(result), {
+      headers: { ...corsHeaders, "Content-Type": "application/json", "X-Cache": "MISS" },
       status: 200,
     });
   } catch (error) {

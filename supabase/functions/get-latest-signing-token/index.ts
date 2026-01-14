@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "../_shared/cors.ts";
+import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 // WARNING: This function is for testing purposes only and should not be exposed in a production environment.
 
@@ -13,6 +14,25 @@ serve(async (req) => {
     // This function should only be used in a non-production environment.
     if (Deno.env.get("DENO_ENV") === "production") {
         return new Response(JSON.stringify({ error: 'This function is not available in production.' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // Add authentication for additional security
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    const token = authHeader.replace('Bearer ', '');
+    const functionSecret = Deno.env.get('FUNCTION_SECRET');
+
+    if (!functionSecret || token !== functionSecret) {
+      return new Response(JSON.stringify({ error: 'Invalid authentication' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    // Check rate limiting (5 requests per minute)
+    const rateLimitResult = await checkRateLimit('get-latest-signing-token', 5, 60);
+    if (!rateLimitResult.allowed) {
+      return sendRateLimitResponse(rateLimitResult);
     }
 
     const supabaseClient = createClient(

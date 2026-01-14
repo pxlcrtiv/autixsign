@@ -8,96 +8,142 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    --background: 210 40% 98%;
-    --foreground: 210 25% 15%;
+    /* Apple + Xiaomi Color Palette */
 
+    /* Background & Foreground */
+    --background: 217 91% 98%;
+    --foreground: 217 25% 12%;
+
+    /* Card & Popover */
     --card: 0 0% 100%;
-    --card-foreground: 210 25% 15%;
-
+    --card-foreground: 217 25% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 210 25% 15%;
+    --popover-foreground: 217 25% 12%;
 
-    --primary: 210 100% 60%;
+    /* Primary - Trust Blue (Apple-inspired) */
+    --primary: 217 91% 60%;
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 210 100% 85%;
+    --primary-dark: 217 91% 50%;
+    --primary-light: 217 91% 85%;
 
-    --secondary: 210 20% 96%;
-    --secondary-foreground: 210 25% 25%;
+    /* Secondary - Vitality Purple (Xiaomi-inspired) */
+    --secondary: 265 70% 65%;
+    --secondary-foreground: 0 0% 100%;
+    --secondary-light: 265 70% 90%;
 
-    --muted: 210 15% 95%;
-    --muted-foreground: 210 15% 50%;
+    /* Muted & Accent */
+    --muted: 217 20% 96%;
+    --muted-foreground: 217 20% 50%;
+    --accent: 217 91% 90%;
+    --accent-foreground: 217 91% 25%;
 
-    --accent: 210 100% 90%;
-    --accent-foreground: 210 100% 25%;
-
+    /* Semantic Colors */
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
+    --success: 142 76% 36%;
+    --success-light: 142 76% 90%;
+    --warning: 38 92% 50%;
+    --warning-light: 38 92% 90%;
 
-    --border: 210 20% 90%;
-    --input: 210 20% 94%;
-    --ring: 210 100% 60%;
+    /* Border & Input */
+    --border: 217 20% 90%;
+    --input: 217 20% 94%;
+    --ring: 217 91% 60%;
 
-    /* Minimalist blue gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-glow)));
-    --gradient-hero: linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(210 100% 90%) 100%);
-    --gradient-card: linear-gradient(180deg, hsl(var(--card)) 0%, hsl(210 20% 98%) 100%);
-    
-    /* Minimalist blue shadows */
-    --shadow-elegant: 0 10px 30px -10px hsl(210 100% 60% / 0.15);
-    --shadow-glow: 0 0 40px hsl(210 100% 85% / 0.25);
-    --shadow-card: 0 4px 20px -4px hsl(210 25% 15% / 0.08);
+    /* Apple + Xiaomi Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(217 91% 60%), hsl(265 70% 65%));
+    --gradient-hero: linear-gradient(135deg, hsl(217 91% 60%) 0%, hsl(217 91% 90%) 100%);
+    --gradient-card: linear-gradient(180deg, hsl(var(--card)) 0%, hsl(217 20% 98%) 100%);
+    --gradient-vitality: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    --gradient-sunset: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
 
-    /* Animations */
+    /* Apple-Style Shadows */
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1);
+    --shadow-glow: 0 0 40px rgba(46, 144, 229, 0.15);
+    --shadow-elegant: 0 10px 30px -10px rgba(46, 144, 229, 0.15);
+    --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.08);
+
+    /* Animations - Apple Smooth */
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-fast: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-bounce: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
 
-    --radius: 0.5rem;
+    /* Border Radius - Apple Style */
+    --radius: 0.75rem;
+    --radius-sm: 0.5rem;
+    --radius-md: 0.75rem;
+    --radius-lg: 1rem;
+    --radius-xl: 1.5rem;
 
-    --sidebar-background: 210 20% 97%;
-    --sidebar-foreground: 210 25% 25%;
-    --sidebar-primary: 210 100% 60%;
+    /* Sidebar */
+    --sidebar-background: 217 20% 97%;
+    --sidebar-foreground: 217 25% 25%;
+    --sidebar-primary: 217 91% 60%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 210 20% 93%;
-    --sidebar-accent-foreground: 210 25% 25%;
-    --sidebar-border: 210 20% 90%;
-    --sidebar-ring: 210 100% 60%;
+    --sidebar-accent: 217 20% 93%;
+    --sidebar-accent-foreground: 217 25% 25%;
+    --sidebar-border: 217 20% 90%;
+    --sidebar-ring: 217 91% 60%;
   }
 
   .dark {
-    --background: 210 25% 8%;
-    --foreground: 210 20% 92%;
+    --background: 217 25% 8%;
+    --foreground: 217 20% 92%;
 
-    --card: 210 25% 10%;
-    --card-foreground: 210 20% 92%;
+    --card: 217 25% 10%;
+    --card-foreground: 217 20% 92%;
+    --popover: 217 25% 10%;
+    --popover-foreground: 217 20% 92%;
 
-    --popover: 210 25% 10%;
-    --popover-foreground: 210 20% 92%;
+    --primary: 217 91% 70%;
+    --primary-foreground: 217 25% 8%;
+    --primary-dark: 217 91% 60%;
+    --primary-light: 217 91% 80%;
 
-    --primary: 210 100% 70%;
-    --primary-foreground: 210 25% 8%;
+    --secondary: 265 70% 70%;
+    --secondary-foreground: 0 0% 100%;
+    --secondary-light: 265 70% 85%;
 
-    --secondary: 210 20% 15%;
-    --secondary-foreground: 210 20% 85%;
-
-    --muted: 210 20% 15%;
-    --muted-foreground: 210 15% 65%;
-
-    --accent: 210 100% 20%;
-    --accent-foreground: 210 20% 92%;
+    --muted: 217 20% 15%;
+    --muted-foreground: 217 15% 65%;
+    --accent: 217 91% 20%;
+    --accent-foreground: 217 20% 92%;
 
     --destructive: 0 62.8% 50%;
-    --destructive-foreground: 210 20% 92%;
+    --destructive-foreground: 217 20% 92%;
+    --success: 142 76% 45%;
+    --success-light: 142 76% 80%;
+    --warning: 38 92% 60%;
+    --warning-light: 38 92% 80%;
 
-    --border: 210 20% 20%;
-    --input: 210 20% 18%;
-    --ring: 210 100% 70%;
-    --sidebar-background: 210 25% 8%;
-    --sidebar-foreground: 210 20% 85%;
-    --sidebar-primary: 210 100% 70%;
-    --sidebar-primary-foreground: 210 25% 8%;
-    --sidebar-accent: 210 20% 15%;
-    --sidebar-accent-foreground: 210 20% 85%;
-    --sidebar-border: 210 20% 20%;
-    --sidebar-ring: 210 100% 70%;
+    --border: 217 20% 20%;
+    --input: 217 20% 18%;
+    --ring: 217 91% 70%;
+
+    --gradient-hero: linear-gradient(135deg, hsl(217 91% 70%) 0%, hsl(217 91% 20%) 100%);
+    --gradient-card: linear-gradient(180deg, hsl(var(--card)) 0%, hsl(217 20% 8%) 100%);
+
+    --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.4);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.4);
+    --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.4);
+    --shadow-glow: 0 0 40px rgba(46, 144, 229, 0.3);
+    --shadow-elegant: 0 10px 30px -10px rgba(46, 144, 229, 0.3);
+    --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.3);
+
+    --sidebar-background: 217 25% 8%;
+    --sidebar-foreground: 217 20% 85%;
+    --sidebar-primary: 217 91% 70%;
+    --sidebar-primary-foreground: 217 25% 8%;
+    --sidebar-accent: 217 20% 15%;
+    --sidebar-accent-foreground: 217 20% 85%;
+    --sidebar-border: 217 20% 20%;
+    --sidebar-ring: 217 91% 70%;
   }
 }
 
@@ -108,6 +154,214 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  /* Smooth scrolling */
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Apple + Xiaomi Design Utilities */
+@layer utilities {
+  /* Glassmorphism Effect */
+  .glass {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+  }
+
+  .glass-dark {
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  /* Premium Shadows */
+  .shadow-premium {
+    box-shadow: var(--shadow-elegant);
+  }
+
+  .shadow-glow-hover:hover {
+    box-shadow: var(--shadow-glow);
+    transition: var(--transition-smooth);
+  }
+
+  /* Smooth Transitions */
+  .transition-premium {
+    transition: var(--transition-smooth);
+  }
+
+  .transition-fast {
+    transition: var(--transition-fast);
+  }
+
+  /* Interactive Elements */
+  .interactive {
+    transition: var(--transition-smooth);
+    cursor: pointer;
+  }
+
+  .interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .interactive:active {
+    transform: translateY(0);
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Button Press Animation */
+  .button-press:active {
+    transform: scale(0.98);
+    transition: var(--transition-fast);
+  }
+
+  /* Gradient Text */
+  .gradient-text {
+    background: var(--gradient-primary);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Gradient Border */
+  .gradient-border {
+    position: relative;
+    background: linear-gradient(white, white) padding-box,
+                var(--gradient-primary) border-box;
+    border: 2px solid transparent;
+    border-radius: var(--radius);
+  }
+
+  /* Focus Styles - Apple Style */
+  .focus-ring:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(46, 144, 229, 0.3);
+    transition: var(--transition-fast);
+  }
+
+  /* Card Hover Effect */
+  .card-hover {
+    transition: var(--transition-smooth);
+  }
+
+  .card-hover:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-xl);
+  }
+
+  /* Scale Animation */
+  .scale-in {
+    animation: scaleIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  @keyframes scaleIn {
+    from {
+      opacity: 0;
+      transform: scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  /* Slide Up Animation */
+  .slide-up {
+    animation: slideUp 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  @keyframes slideUp {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Fade In Animation */
+  .fade-in {
+    animation: fadeIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  /* Pulse Animation */
+  .pulse-subtle {
+    animation: pulseSubtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  @keyframes pulseSubtle {
+    0%, 100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.7;
+    }
+  }
+
+  /* Shimmer Effect */
+  .shimmer {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .shimmer::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.4),
+      transparent
+    );
+    animation: shimmer 2s infinite;
+  }
+
+  @keyframes shimmer {
+    0% {
+      left: -100%;
+    }
+    100% {
+      left: 100%;
+    }
+  }
+
+  /* Typography Enhancements */
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+
+  /* Spacing Utilities */
+  .space-y-px > * + * {
+    margin-top: 1px;
+  }
+
+  .space-x-px > * + * {
+    margin-left: 1px;
   }
 }
 
