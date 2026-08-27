@@ -4,8 +4,8 @@
 **Method:** Matt Pocock flow + TDD (RED → GREEN → commit). One branch per ticket.
 **Guard rails:** server is 1 CPU / ~4.5GB / disk near full. Never push to remote.
   Run `df -h / | tail -1` first; abort if free < 1G. One heavy command at a time.
-**Last completed ticket:** 0013
-**Next ticket:** 0014
+**Last completed ticket:** 0014
+**Next ticket:** 0020 (BLOCKED — backend/LLM; escalate to founder)
 **Status:** IN_PROGRESS (autonomous loop active via cron every 20m + live session)
 
 ## Backlog (pure-logic, TDD-verifiable, no backend/keys needed)
