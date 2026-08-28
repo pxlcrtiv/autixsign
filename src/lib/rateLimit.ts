@@ -24,7 +24,7 @@ class RateLimiter {
   public async isAllowed(
     key: string,
     config: RateLimitConfig = this.defaultConfig
-  ): Promise<{ allowed: boolean; resetTime?: number; message?: string }> {
+  ): Promise<{ allowed: boolean; remaining: number; resetTime?: number; message?: string }> {
     const now = Date.now();
     let state = this.limits.get(key);
 
@@ -34,7 +34,7 @@ class RateLimiter {
         requests: 1,
         resetTime: now + config.windowMs
       });
-      return { allowed: true };
+      return { allowed: true, remaining: config.maxRequests - 1, resetTime: now + config.windowMs };
     }
 
     // If the window has expired, reset the counter
@@ -43,13 +43,14 @@ class RateLimiter {
         requests: 1,
         resetTime: now + config.windowMs
       });
-      return { allowed: true };
+      return { allowed: true, remaining: config.maxRequests - 1, resetTime: now + config.windowMs };
     }
 
     // If we're still in the window, check if we've hit the limit
     if (state.requests >= config.maxRequests) {
       return {
         allowed: false,
+        remaining: 0,
         resetTime: state.resetTime,
         message: config.message
       };
@@ -61,7 +62,7 @@ class RateLimiter {
       resetTime: state.resetTime
     });
 
-    return { allowed: true };
+    return { allowed: true, remaining: config.maxRequests - (state.requests + 1), resetTime: state.resetTime };
   }
 
   /**
@@ -144,18 +145,21 @@ export const uiActionRateLimiter = {
   }
 };
 
-// Cleanup function to remove old entries periodically
-export const startRateLimitCleanup = () => {
+// Cleanup function to remove old entries periodically.
+// IMPORTANT: this is NOT started automatically on import — an auto-started
+// setInterval kept the vitest process alive (suites hung) and leaked on every
+// HMR/re-import. Call it explicitly from your app bootstrap if desired.
+export const startRateLimitCleanup = (
+  intervalMs: number = 5 * 60 * 1000
+): ReturnType<typeof setInterval> | undefined => {
+  if (typeof setInterval === 'undefined') return undefined;
   // Clean up expired rate limits every 5 minutes
-  setInterval(() => {
+  return setInterval(() => {
     const now = Date.now();
     for (const [key, state] of rateLimiter['limits'].entries()) {
       if (now > state.resetTime) {
         rateLimiter['limits'].delete(key);
       }
     }
-  }, 5 * 60 * 1000); // 5 minutes
+  }, intervalMs);
 };
-
-// Start the cleanup process
-startRateLimitCleanup();

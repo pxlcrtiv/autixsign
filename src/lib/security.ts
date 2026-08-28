@@ -236,7 +236,10 @@ export function sanitizeInput(input: string): string {
  * Sanitize email address
  */
 export function sanitizeEmail(email: string): string {
-  return email.toLowerCase().trim();
+  return (email ?? '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ''); // Remove ALL whitespace (incl. internal) so it matches validation.sanitizeEmail
 }
 
 /**
@@ -359,9 +362,24 @@ export function generateBackupCodes(count: number = 10): string[] {
 // ============================================================================
 
 /**
+ * Single source of truth for password policy (ADR 0001).
+ * Enforced by both `checkPasswordStrength` (client meter) and `passwordSchema`
+ * (Zod gate in validation.ts).
+ */
+export const PASSWORD_POLICY = {
+  minLength: 8,
+  maxLength: 128,
+  requireUppercase: true,
+  requireLowercase: true,
+  requireNumber: true,
+  requireSpecial: true,
+  specialChars: '!@#$%^&*()_+-=[]{}|;:,.<>?/~`',
+} as const;
+
+/**
  * Check password strength
- * 
- * Requirements:
+ *
+ * Requirements (aligned with PASSWORD_POLICY / ADR 0001):
  * - Minimum 8 characters
  * - At least one uppercase letter
  * - At least one lowercase letter
@@ -375,37 +393,39 @@ export function checkPasswordStrength(password: string): {
 } {
   const feedback: string[] = [];
   let score = 0;
-  
-  if (password.length < 8) {
-    feedback.push('Password must be at least 8 characters long');
+  const { minLength, specialChars } = PASSWORD_POLICY;
+  const specialCharRegex = new RegExp(`[${specialChars.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}]`);
+
+  if (password.length < minLength) {
+    feedback.push(`Password must be at least ${minLength} characters long`);
   } else {
     score += 1;
   }
-  
+
   if (!/[A-Z]/.test(password)) {
     feedback.push('Password must contain at least one uppercase letter');
   } else {
     score += 1;
   }
-  
+
   if (!/[a-z]/.test(password)) {
     feedback.push('Password must contain at least one lowercase letter');
   } else {
     score += 1;
   }
-  
+
   if (!/[0-9]/.test(password)) {
     feedback.push('Password must contain at least one number');
   } else {
     score += 1;
   }
-  
-  if (!/[^A-Za-z0-9]/.test(password)) {
+
+  if (!specialCharRegex.test(password)) {
     feedback.push('Password must contain at least one special character');
   } else {
     score += 1;
   }
-  
+
   return {
     score,
     feedback,
@@ -518,22 +538,23 @@ export function isSecureContext(): boolean {
  */
 export function getSecurityFingerprint(): string {
   if (typeof window === 'undefined') return 'server';
-  
+
   const fingerprint = [
     navigator.userAgent,
     navigator.language,
     screen.width + 'x' + screen.height,
     new Date().getTimezoneOffset()
   ].join('|');
-  
-  // Simple hash of fingerprint
-  let hash = 0;
+
+  // Stable unsigned 32-bit hash (FNV-1a style). The previous implementation
+  // used `hash = hash & hash` which is a no-op and produced unstable/negative
+  // values. Coercing with >>> 0 keeps it a well-formed 32-bit unsigned hash.
+  let hash = 0x811c9dc5;
   for (let i = 0; i < fingerprint.length; i++) {
-    const char = fingerprint.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash;
+    hash ^= fingerprint.charCodeAt(i);
+    hash = (hash * 0x01000193) >>> 0;
   }
-  
+
   return hash.toString(16);
 }
 
