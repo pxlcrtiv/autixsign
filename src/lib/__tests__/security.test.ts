@@ -40,7 +40,8 @@ import {
   sanitizeInput,
   sanitizeEmail,
   checkPasswordStrength,
-  isSecureContext
+  isSecureContext,
+  getSecurityFingerprint
 } from '../security';
 
 describe('Security Module', () => {
@@ -232,9 +233,11 @@ describe('Security Module', () => {
       expect(sanitized).toBe('test@example.com');
     });
 
-    it('should handle null email input', () => {
-      const sanitized = sanitizeEmail('');
-      expect(sanitized).toBe('');
+    it('should normalize email consistently with validation module', () => {
+      // Both modules must agree so emails match against Auth/DB.
+      expect(sanitizeEmail('  TEST@EXAMPLE.COM  ')).toBe('test@example.com');
+      expect(sanitizeEmail('test user@example.com')).toBe('testuser@example.com');
+      expect(sanitizeEmail('')).toBe('');
     });
   });
 
@@ -280,6 +283,29 @@ describe('Security Module', () => {
     it('should validate special character requirement', () => {
       const result = checkPasswordStrength('NoSpecialChars123');
       expect(result.feedback.some(f => f.includes('special character'))).toBe(true);
+    });
+  });
+
+  describe('Password Strength Policy Alignment', () => {
+    it('requires a special character to be strong', () => {
+      // ADR 0001: strong password requires upper, lower, digit AND special.
+      expect(checkPasswordStrength('Str0ngPass').isStrong).toBe(false);
+      expect(checkPasswordStrength('Str0ngP@ss').isStrong).toBe(true);
+    });
+
+    it('flags missing special character in feedback', () => {
+      const result = checkPasswordStrength('NoSpecialChars123');
+      expect(result.feedback.some(f => f.includes('special character'))).toBe(true);
+    });
+  });
+
+  describe('Security Fingerprint', () => {
+    it('produces a stable, non-negative 32-bit hash for the same input', () => {
+      const a = getSecurityFingerprint();
+      const b = getSecurityFingerprint();
+      expect(a).toBe(b);
+      // Well-formed hex (result of unsigned 32-bit hash).
+      expect(a).toMatch(/^[0-9a-f]+$/);
     });
   });
 
