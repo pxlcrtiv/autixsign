@@ -22,30 +22,28 @@ test.describe('Document Signing Flow', () => {
     context = await browser.newContext();
     page = await context.newPage();
     
-    // Log in before running the tests
+    // Provision the account: SIGN UP first (the old logic always took the
+    // sign-in branch because the Sign In tab trigger is always visible —
+    // and the signup form requires a full name since ticket #24's gate).
     await page.goto('/auth');
     await page.waitForLoadState('networkidle');
-    
-    // Check if we need to sign in or sign up
-    const signInButton = page.locator('button:has-text("Sign In")');
-    const signUpButton = page.locator('button:has-text("Sign Up")');
-    
-    if (await signInButton.isVisible()) {
-      await signInButton.click();
-      await page.waitForLoadState('networkidle');
-      await page.fill('input[type="email"]', TEST_USER_EMAIL);
-      await page.fill('input[type="password"]', TEST_USER_PASSWORD);
-      await page.click('button[type="submit"]');
-    } else if (await signUpButton.isVisible()) {
-      await signUpButton.click();
-      await page.waitForLoadState('networkidle');
-      await page.fill('input[type="email"]', TEST_USER_EMAIL);
-      await page.fill('input[type="password"]', TEST_USER_PASSWORD);
-      await page.click('button[type="submit"]');
+
+    await page.getByRole('tab', { name: 'Sign Up' }).click();
+    await page.fill('#signup-name', 'Test User');
+    await page.fill('#signup-email', TEST_USER_EMAIL);
+    await page.fill('#signup-password', TEST_USER_PASSWORD);
+    await page.click('button:has-text("Create Account")');
+    await page.waitForTimeout(1500);
+
+    // If the account already exists (repeat run), sign in instead.
+    if (page.url().includes('/auth')) {
+      await page.getByRole('tab', { name: 'Sign In' }).click();
+      await page.fill('#signin-email', TEST_USER_EMAIL);
+      await page.fill('#signin-password', TEST_USER_PASSWORD);
+      await page.locator('button[type="submit"]').click();
     }
-    
-    // Wait for navigation to dashboard
-    await page.waitForURL(/.*\/dashboard/, { timeout: 10000 });
+
+    await page.waitForURL(/.*\/dashboard/, { timeout: 20000 });
   });
 
   test.afterAll(async () => {
@@ -141,6 +139,16 @@ test.describe('Document Signing Flow', () => {
     }
   });
 
+  test('should show the dock navigation while logged in', async () => {
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+
+    await expect(page.locator('text=My Documents')).toBeVisible();
+    await expect(page.locator('text=Signature Requests')).toBeVisible();
+    await expect(page.locator('text=Recent Activity')).toBeVisible();
+    await expect(page.locator('text=Settings')).toBeVisible();
+  });
+
   test('should allow user to sign out', async () => {
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle');
@@ -161,23 +169,26 @@ test.describe('Authentication Flow', () => {
     await page.goto('/auth');
     await page.waitForLoadState('networkidle');
     
-    await expect(page.locator('text=Sign In')).toBeVisible();
-    await expect(page.locator('text=Sign Up')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Sign In' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Sign Up' })).toBeVisible();
   });
 
   test('should show validation errors for invalid credentials', async ({ page }) => {
     await page.goto('/auth');
     await page.waitForLoadState('networkidle');
     
-    // Click sign in
-    await page.click('button:has-text("Sign In")');
-    await page.waitForTimeout(500);
+    // Sign In is the default tab
     
     // Try to submit without credentials
     await page.click('button[type="submit"]');
     
     // Should show validation errors
-    await expect(page.locator('text=required')).toBeVisible();
+    // Wrong credentials: the app surfaces its own error (empty submits are
+    // blocked by native required-validation and never reach the app)
+    await page.fill('#signin-email', 'nobody@example.com');
+    await page.fill('#signin-password', 'WrongPassword1!');
+    await page.click('button[type="submit"]');
+    await expect(page.locator('[role="alert"]').first()).toBeVisible({ timeout: 15000 });
   });
 
   test('should toggle between sign in and sign up', async ({ page }) => {
@@ -194,7 +205,8 @@ test.describe('Authentication Flow', () => {
     await page.click('button:has-text("Sign In")');
     await page.waitForTimeout(500);
     
-    await expect(page.locator('text=Welcome Back')).toBeVisible();
+    await expect(page.locator('#signin-email')).toBeVisible();
+    await expect(page.locator('button[type="submit"]').last()).toBeVisible();
   });
 });
 
@@ -204,21 +216,20 @@ test.describe('Navigation', () => {
     await page.waitForLoadState('networkidle');
   });
 
-  test('should navigate between pages', async ({ page }) => {
-    // Click on Features
-    await page.click('text=Features');
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(/.*#features/);
-    
-    // Click on Pricing
-    await page.click('text=Pricing');
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(/.*#pricing/);
+  test('should scroll to sections when Features/Pricing are clicked', async ({ page }) => {
+    // Navbar buttons scrollIntoView (they are NOT hash links) — assert the
+    // real behaviour: the target section ends up in the viewport.
+    await page.click('button:has-text("Features")');
+    await expect(page.locator('#features')).toBeInViewport();
+
+    await page.click('button:has-text("Pricing")');
+    await expect(page.locator('#pricing')).toBeInViewport();
   });
 
-  test('should display navigation links', async ({ page }) => {
-    await expect(page.locator('text=Dashboard')).toBeVisible();
-    await expect(page.locator('text=Upload')).toBeVisible();
-    await expect(page.locator('text=Billing')).toBeVisible();
+  test('should display the landing navigation', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Features', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pricing', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Contact', exact: true })).toBeVisible();
   });
+
 });
