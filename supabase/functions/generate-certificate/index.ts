@@ -209,7 +209,6 @@ async function generateSignatureCertificate(signatureId: string): Promise<Standa
       generated_at: certificateData.generatedAt,
       expires_at: certificateData.expiresAt,
       status: 'valid',
-      type: 'standard'
     })
     .select()
     .single();
@@ -234,27 +233,36 @@ async function generateEnhancedSignatureCert(signatureId: string): Promise<Enhan
 }
 
 // Standard certificate for a document (all signatures) - legacy support
-async function generateDocumentCertificate(documentId: string): Promise<StandardDocumentCertificateResult> {
-  // Get document data
-  const { data: document, error: documentError } = await supabaseClient
-    .from('documents')
-    .select('*, signature_requests(*)')
-    .eq('id', documentId)
+async function generateDocumentCertificate(signatureRequestId: string): Promise<StandardDocumentCertificateResult> {
+  // The parameter is the SIGNATURE REQUEST id (the completion chain's
+  // convention): fetch the request and reach its document forward. The old
+  // code looked documents up by this id while ALSO querying signatures by
+  // it — one id cannot satisfy both, so it always threw (issue #48).
+  const { data: request, error: requestError } = await supabaseClient
+    .from('signature_requests')
+    .select('*, documents(*)')
+    .eq('id', signatureRequestId)
     .single();
 
-  if (documentError || !document) {
-    throw new Error('Document not found');
+  if (requestError || !request || !request.documents) {
+    throw new Error('Signature request not found');
   }
+  const document = request.documents;
 
-  if (!document.signature_requests) {
-    throw new Error('No signature request associated with this document');
-  }
+  // Sender display name/email live on profiles (signature_requests has
+  // sender_id only — sender_name/sender_email never existed).
+  const { data: sender } = await supabaseClient
+    .from('profiles')
+    .select('full_name, email')
+    .eq('user_id', request.sender_id)
+    .single();
 
-  // Get all signatures for the document
+  // Get all signatures for the request (signatures.document_id holds the
+  // request id — schema COMMENT from ticket #33)
   const { data: signatures } = await supabaseClient
     .from('signatures')
     .select('*')
-    .eq('document_id', documentId)
+    .eq('document_id', signatureRequestId)
     .eq('status', 'completed');
 
   if (!signatures || signatures.length === 0) {
@@ -265,13 +273,13 @@ async function generateDocumentCertificate(documentId: string): Promise<Standard
   const { data: recipients } = await supabaseClient
     .from('signature_recipients')
     .select('*')
-    .eq('signature_request_id', document.signature_requests.id);
+    .eq('signature_request_id', signatureRequestId);
 
-  // Get legal timestamp if available
+  // Get legal timestamp if available (document-scoped)
   const { data: timestamp } = await supabaseClient
     .from('legal_timestamps')
     .select('*')
-    .eq('document_id', documentId)
+    .eq('document_id', document.id)
     .single();
 
   // Create certificate data
@@ -288,13 +296,13 @@ async function generateDocumentCertificate(documentId: string): Promise<Standard
       uploadedAt: document.created_at,
     },
     signatureRequest: {
-      requestId: document.signature_requests.id,
-      title: document.signature_requests.title,
-      senderName: document.signature_requests.sender_name || 'Unknown',
-      senderEmail: document.signature_requests.sender_email || 'Unknown',
-      requestedAt: document.signature_requests.created_at,
-      completedAt: document.signature_requests.completed_at,
-      status: document.signature_requests.status,
+      requestId: request.id,
+      title: request.title,
+      senderName: sender?.full_name || 'Unknown',
+      senderEmail: sender?.email || 'Unknown',
+      requestedAt: request.created_at,
+      completedAt: request.completed_at,
+      status: request.status,
     },
     signers: signatures.map((sig: SignatureRow) => ({
       id: sig.id,
@@ -329,13 +337,12 @@ async function generateDocumentCertificate(documentId: string): Promise<Standard
   const { data, error } = await supabaseClient
     .from('certificates')
     .insert({
-      document_id: documentId,
+      document_id: document.id,
       certificate_data: certificateData,
       hash_value: hash,
       generated_at: certificateData.generatedAt,
       expires_at: certificateData.expiresAt,
       status: 'valid',
-      type: 'standard'
     })
     .select()
     .single();
@@ -586,87 +593,11 @@ async function checkRateLimitForCertificate(operation: string, authHeader: strin
   return await checkRateLimit(identifier, 5, 60); // 5 requests per minute
 }
 
-async function verifyUserAccessToCertificate(entityId: string, entityType: 'signature' | 'document', authHeader: string | null) {
-  if (!authHeader) {
-    return false;
-  }
-
-  // Get the authenticated user
-  const authBearer = authHeader.replace('Bearer ', '');
-  const user = await resolveUserByToken(authBearer, supabaseClient);
-
-  if (!user) {
-    return false;
-  }
-
-  try {
-    if (entityType === 'signature') {
-      // For signature certificates, verify user is the sender or recipient
-      const { data: signature, error: sigError } = await supabaseClient
-        .from('signatures')
-        .select('*, documents(*), signature_requests(*)')
-        .eq('id', entityId)
-        .single();
-
-      if (sigError || !signature) {
-        return false;
-      }
-
-      // Has access if user is the sender
-      if (signature.signature_requests.sender_id === user.id) {
-        return true;
-      }
-
-      // Has access if user is the signer
-      if (signature.signer_email) {
-        const { data: recipient, error: recipError } = await supabaseClient
-          .from('signature_recipients')
-          .select('id')
-          .eq('email', signature.signer_email)
-          .eq('signature_request_id', signature.signature_requests.id)
-          .eq('user_id', user.id)
-          .single();
-
-        if (!recipError && recipient) {
-          return true;
-        }
-      }
-    } else if (entityType === 'document') {
-      // For document certificates, verify user is the sender of the associated request
-      const { data: document, error: docError } = await supabaseClient
-        .from('documents')
-        .select('*, signature_requests(*)')
-        .eq('id', entityId)
-        .single();
-
-      if (docError || !document || !document.signature_requests) {
-        return false;
-      }
-
-      // Has access if user is the sender
-      if (document.signature_requests.sender_id === user.id) {
-        return true;
-      }
-
-      // Has access if user is an admin
-      const { data: userRole, error: roleError } = await supabaseClient
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', user.id)
-        .eq('role', 'admin')
-        .single();
-
-      if (!roleError && userRole) {
-        return true;
-      }
-    }
-
-    return false;
-  } catch (error) {
-    console.error('Error verifying user access to certificate:', error);
-    return false;
-  }
-}
+// Access control for certificate generation lives ENTIRELY in the route
+// gate above: every endpoint that reaches these handlers has already been
+// authenticated with FUNCTION_SECRET (issue #48 — the former per-request
+// checks here could never run: the gate rejected every non-service caller
+// first, so they were either always-403 or, once bypassed, always-true).
 
 // Main request handler
 async function handler(req: Request): Promise<Response> {
@@ -714,14 +645,6 @@ async function handler(req: Request): Promise<Response> {
           throw new Error('signatureId is required');
         }
 
-        // Verify user has access to the signature request
-        const hasAccess = await verifyUserAccessToCertificate(signatureId, 'signature', authHeader);
-        if (!hasAccess) {
-          return new Response(
-            JSON.stringify({ error: 'Unauthorized access to generate certificate for this signature' }),
-            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
-        }
 
         let result;
         if (certificateType === 'enhanced') {
@@ -747,14 +670,6 @@ async function handler(req: Request): Promise<Response> {
           throw new Error('signatureId is required');
         }
 
-        // Verify user has access to the signature request
-        const hasAccess = await verifyUserAccessToCertificate(signatureId, 'signature', authHeader);
-        if (!hasAccess) {
-          return new Response(
-            JSON.stringify({ error: 'Unauthorized access to generate certificate for this signature' }),
-            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
-        }
 
         const result = await generateEnhancedSignatureCert(signatureId);
         return new Response(
@@ -770,25 +685,18 @@ async function handler(req: Request): Promise<Response> {
           return sendRateLimitResponse(rateLimitResult);
         }
 
-        const { documentId, certificateType = 'standard' } = await req.json();
+        // API field name is documentId; the value is the signature request id (issue #48).
+        const { documentId: signatureRequestId, certificateType = 'standard' } = await req.json();
         if (!documentId) {
           throw new Error('documentId is required');
         }
 
-        // Verify user has access to the document request
-        const hasAccess = await verifyUserAccessToCertificate(documentId, 'document', authHeader);
-        if (!hasAccess) {
-          return new Response(
-            JSON.stringify({ error: 'Unauthorized access to generate certificate for this document' }),
-            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
-        }
 
         let result;
         if (certificateType === 'enhanced') {
           result = await generateEnhancedDocumentCert(documentId);
         } else {
-          result = await generateDocumentCertificate(documentId);
+          result = await generateDocumentCertificate(signatureRequestId);
         }
         return new Response(
           JSON.stringify(result),
@@ -803,21 +711,16 @@ async function handler(req: Request): Promise<Response> {
           return sendRateLimitResponse(rateLimitResult);
         }
 
-        const { documentId } = await req.json();
-        if (!documentId) {
+        // API field name is documentId; the value is the signature request
+        // id on the standard path — generateEnhancedDocumentCert still
+        // expects a document id and is audited under issue #50.
+        const { documentId: signatureRequestId } = await req.json();
+        if (!signatureRequestId) {
           throw new Error('documentId is required');
         }
 
-        // Verify user has access to the document request
-        const hasAccess = await verifyUserAccessToCertificate(documentId, 'document', authHeader);
-        if (!hasAccess) {
-          return new Response(
-            JSON.stringify({ error: 'Unauthorized access to generate certificate for this document' }),
-            { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
-        }
 
-        const result = await generateEnhancedDocumentCert(documentId);
+        const result = await generateEnhancedDocumentCert(signatureRequestId);
         return new Response(
           JSON.stringify(result),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

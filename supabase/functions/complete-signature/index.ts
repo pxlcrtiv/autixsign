@@ -253,9 +253,8 @@ serve(async (req) => {
       // Generate document certificate
       try {
         const certificateCall = await callEdgeFunction('generate-certificate/document', {
-          // KNOWN BROKEN upstream: generate-certificate/document mixes
-          // document-scoped and request-scoped queries and cannot resolve
-          // either id (issue #47-followup — see the new tracker issue).
+          // generate-certificate/document takes the signature request id
+          // (issue #48 fixed its id semantics).
           documentId: recipient.signature_request_id,
         });
         const certificateResult = certificateCall.ok
