@@ -65,13 +65,44 @@ function formatDate(dateString: string): string {
   }
 }
 
+// Shape of the data rendered into the audit trail PDF (mirrors the columns
+// selected from signature_requests, profiles, signature_recipients and audit_logs)
+interface AuditTrailRequestDetails {
+  title: string | null;
+  created_at: string | null;
+  sent_at: string | null;
+  completed_at: string | null;
+  status: string | null;
+}
+
+interface AuditTrailSenderDetails {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+}
+
+interface AuditTrailRecipientDetails {
+  name: string | null;
+  email: string | null;
+  role: string | null;
+  signed_at: string | null;
+  ip_address: string | null;
+}
+
+interface AuditTrailLogDetails {
+  action: string | null;
+  user_id: string | null;
+  ip_address: string | null;
+  created_at: string | null;
+}
+
 // Main function to generate audit trail PDF
 async function generateAuditTrailPdf(
   signatureRequestId: string,
-  requestDetails: any,
-  senderDetails: any,
-  recipientDetails: any[],
-  auditLogDetails: any[]
+  requestDetails: AuditTrailRequestDetails,
+  senderDetails: AuditTrailSenderDetails | null,
+  recipientDetails: AuditTrailRecipientDetails[],
+  auditLogDetails: AuditTrailLogDetails[]
 ): Promise<Uint8Array> {
   try {
     // Create a new PDF document

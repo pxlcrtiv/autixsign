@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { X, Plus, Move, Save, Trash2 } from 'lucide-react';
+import { X, Plus, Trash2 } from 'lucide-react';
 
 // Types for PDF field positions and properties
 interface PDFField {
@@ -33,7 +33,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
   fields,
   onFieldsUpdate,
   isEditing = false,
-  recipientCount = 1,
 }) => {
   const [viewerFields, setViewerFields] = useState<PDFField[]>(fields);
   const [selectedField, setSelectedField] = useState<string | null>(null);
@@ -144,18 +143,6 @@ const PDFViewer: React.FC<PDFViewerProps> = ({
     setViewerFields(updatedFields);
     onFieldsUpdate(updatedFields);
     setSelectedField(null);
-  };
-
-  // Change field recipient
-  const handleRecipientChange = (fieldId: string, recipientIndex: number) => {
-    const updatedFields = viewerFields.map(field => {
-      if (field.id === fieldId) {
-        return { ...field, recipientIndex };
-      }
-      return field;
-    });
-    setViewerFields(updatedFields);
-    onFieldsUpdate(updatedFields);
   };
 
   // Render field indicators on top of the PDF

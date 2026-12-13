@@ -3,7 +3,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "@/hooks/useAuth";
 import { AnalyticsProvider } from "@/contexts/AnalyticsContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -26,7 +26,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       // Default cache time: 5 minutes (300,000 ms)
-      cacheTime: 5 * 60 * 1000,
+      gcTime: 5 * 60 * 1000,
       // Default stale time: 1 minute (60,000 ms)
       staleTime: 1 * 60 * 1000,
       // Retry failed queries 2 times before showing error

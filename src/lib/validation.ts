@@ -106,7 +106,7 @@ export const sanitizeUrl = (url: string): string => {
 
 export const sanitizePhoneNumber = (phone: string): string => {
   // Only allow numbers, spaces, hyphens, parentheses, and plus sign
-  return phone.replace(/[^0-9\s\-\+\(\)]/g, '');
+  return phone.replace(/[^0-9\s\-+()]/g, '');
 };
 
 // Validation schemas using Zod
@@ -131,7 +131,7 @@ export const nameSchema = z
   .string()
   .min(1, { message: 'Name is required' })
   .max(100, { message: 'Name must be less than 100 characters' })
-  .regex(/^[a-zA-Z\s\-'\.]+$/, {
+  .regex(/^[a-zA-Z\s\-'.]+$/, {
     message: 'Name can only contain letters, spaces, hyphens, apostrophes, and periods'
   });
 
@@ -157,31 +157,44 @@ export const signatureRequestSchema = z.object({
 });
 
 // Validation function for forms
-export const validateForm = <T extends Record<string, any>>(
+
+/**
+ * Narrow a caught value to the ZodError thrown by `schema.parse(data)`.
+ * Typing the error against the schema's output type `T` lets `format()` be
+ * typed as `ZodFormattedError<T>` instead of `ZodFormattedError<unknown>`.
+ */
+const isSchemaError = <T extends object>(error: unknown): error is z.ZodError<T> =>
+  error instanceof z.ZodError;
+
+export const validateForm = <T extends object>(
   data: T,
   schema: z.ZodType<T>
-): { success: boolean; data?: T; errors?: z.ZodFormattedError<T> } => {
+): {
+  success: boolean;
+  data?: T;
+  // `_form` is the shape returned when parsing failed for a non-Zod reason.
+  errors?: z.ZodFormattedError<T> | { _form: { _errors: string[] } };
+} => {
   try {
     const parsed = schema.parse(data);
     return { success: true, data: parsed };
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      const formattedErrors = error.format();
-      return { success: false, errors: formattedErrors };
+    if (isSchemaError<T>(error)) {
+      return { success: false, errors: error.format() };
     }
     return { success: false, errors: { _form: { _errors: ['Validation failed'] } } };
   }
 };
 
 // Sanitize data function
-export const sanitizeFormData = <T extends Record<string, any>>(data: T): T => {
-  const sanitized: Record<string, any> = {};
+export const sanitizeFormData = <T extends object>(data: T): T => {
+  const sanitized: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(data)) {
     if (typeof value === 'string') {
       sanitized[key] = sanitizeInput(value);
     } else if (Array.isArray(value)) {
-      sanitized[key] = value.map(item => 
+      sanitized[key] = value.map(item =>
         typeof item === 'string' ? sanitizeInput(item) : item
       );
     } else if (typeof value === 'object' && value !== null) {
@@ -195,8 +208,8 @@ export const sanitizeFormData = <T extends Record<string, any>>(data: T): T => {
 };
 
 // Reusable validation hook for React components
-export const useFormValidation = <T extends Record<string, any>>(
-  schema: z.ZodType<T>
+export const useFormValidation = <T extends object>(
+  schema: z.ZodType<T> & { shape: z.ZodRawShape }
 ) => {
   const validate = (data: T) => validateForm(data, schema);
   const sanitize = (data: T) => sanitizeFormData(data);
@@ -204,7 +217,7 @@ export const useFormValidation = <T extends Record<string, any>>(
   return {
     validate,
     sanitize,
-    validateField: (field: keyof T, value: any) => {
+    validateField: (field: keyof z.ZodFormattedError<T> & string, value: unknown) => {
       // Create a temporary schema for individual field validation
       const fieldSchema = schema.shape[field];
       if (!fieldSchema) {
@@ -215,7 +228,7 @@ export const useFormValidation = <T extends Record<string, any>>(
         fieldSchema.parse(value);
         return { success: true };
       } catch (error) {
-        if (error instanceof z.ZodError) {
+        if (isSchemaError<T>(error)) {
           const formattedError = error.format();
           return { success: false, errors: { [field]: formattedError[field] } };
         }
@@ -234,7 +247,7 @@ export const sanitizeHtml = (html: string): string => {
 };
 
 // XSS protection for content
-export const safeString = (str: string): string => {
+export const safeString = (str: unknown): string => {
   if (typeof str !== 'string') return '';
   return str
     .replace(/&/g, '&amp;')

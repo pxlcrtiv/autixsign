@@ -25,8 +25,13 @@ const supabaseAdmin = createClient(
   }
 );
 
+// Request body accepted by this endpoint
+interface VoidSignatureRequestBody {
+  requestId: string;
+}
+
 // Validate request body
-const validateRequest = (request: any) => {
+const validateRequest = (request: VoidSignatureRequestBody) => {
   const { requestId } = request;
   if (!requestId) {
     return { valid: false, error: 'Missing required field: requestId' };

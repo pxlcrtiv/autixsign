@@ -4,6 +4,93 @@
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+/** JSON-serializable certificate payload stored in certificates.certificate_data */
+export type CertificatePayload = Record<string, unknown>;
+
+/** Result returned when generating an enhanced signature certificate */
+export interface EnhancedCertificateResult {
+  success: boolean;
+  certificateId: string;
+  certificate: CertificatePayload;
+  hash: string;
+  verificationUrl: string;
+}
+
+/** Result returned when generating an enhanced document certificate */
+export interface EnhancedDocumentCertificateResult extends EnhancedCertificateResult {
+  totalSigners: number;
+}
+
+/** Result returned by certificate verification endpoints */
+export interface CertificateVerificationResult {
+  success: boolean;
+  isValid: boolean;
+  reason?: string;
+  certificate?: CertificatePayload;
+  verificationLevel: string;
+  details?: Record<string, unknown>;
+  verifiedAt?: string;
+  verificationChain?: string;
+  expiresAt?: string;
+  version?: string;
+}
+
+/** Row shape used when reading from the signatures table */
+interface SignatureRow {
+  id: string;
+  signer_name: string;
+  signer_email: string;
+  signed_at: string;
+  signature_type: string;
+}
+
+/** Row shape used when reading from the signature_recipients table */
+interface RecipientRow {
+  email: string;
+  ip_address: string | null;
+  status: string;
+}
+
+/** Signer information rendered on the certificate PDF */
+interface CertificatePdfSigner {
+  name: string;
+  email: string;
+  signedAt: string;
+  ipAddress: string;
+}
+
+/** Data required to render the certificate PDF */
+interface CertificatePdfData {
+  documentTitle: string;
+  documentFileName: string;
+  signers: CertificatePdfSigner[];
+  verification: {
+    merkleRoot: string;
+    timestampHash: string;
+  };
+  certificateId: string;
+  generatedAt: string;
+}
+
+/** Certificate data required for merkle root verification */
+interface CertificateVerificationInput {
+  type: string;
+  verification: {
+    merkleRoot: string;
+    immutableTimestamp?: string;
+    timestampHash?: string;
+  };
+}
+
+/** Entry of the certificate signing chain */
+interface CertificateChainEntry {
+  signatureId: string;
+  signerEmail: string;
+  signedAt: string;
+  position: number;
+  totalSignatures: number;
+}
+
 // Create a Supabase client
 const createSupabaseClient = () => {
   return createClient(
@@ -126,7 +213,7 @@ export class EnhancedCertificate {
    * @param certificateData The data for the certificate
    * @returns PDF bytes
    */
-  private async _generatePdfCertificate(certificateData: any): Promise<Uint8Array> {
+  private async _generatePdfCertificate(certificateData: CertificatePdfData): Promise<Uint8Array> {
     const pdfDoc = await PDFDocument.create();
     const page = pdfDoc.addPage([600, 800]);
     const { width, height } = page.getSize();
@@ -183,7 +270,7 @@ export class EnhancedCertificate {
    * @param signatureId ID of the signature
    * @returns Enhanced certificate data
    */
-  async generateEnhancedSignatureCertificate(signatureId: string): Promise<any> {
+  async generateEnhancedSignatureCertificate(signatureId: string): Promise<EnhancedCertificateResult> {
     // Get signature data with related information
     const { data: signature, error: signatureError } = await this.supabase
       .from('signatures')
@@ -355,7 +442,7 @@ export class EnhancedCertificate {
    * @param documentId ID of the document
    * @returns Enhanced document certificate data
    */
-  async generateEnhancedDocumentCertificate(documentId: string): Promise<any> {
+  async generateEnhancedDocumentCertificate(documentId: string): Promise<EnhancedDocumentCertificateResult> {
     // Get document data
     const { data: document, error: documentError } = await this.supabase
       .from('documents')
@@ -443,14 +530,14 @@ export class EnhancedCertificate {
         completedAt: document.signature_requests.completed_at,
         status: document.signature_requests.status
       },
-      signers: signatures.map((sig: any) => ({
+      signers: signatures.map((sig: SignatureRow) => ({
         id: sig.id,
         name: sig.signer_name,
         email: sig.signer_email,
         signedAt: sig.signed_at,
         signatureType: sig.signature_type,
-        ipAddress: recipients?.find((r: any) => r.email === sig.signer_email)?.ip_address || 'unknown',
-        recipientStatus: recipients?.find((r: any) => r.email === sig.signer_email)?.status
+        ipAddress: recipients?.find((r: RecipientRow) => r.email === sig.signer_email)?.ip_address || 'unknown',
+        recipientStatus: recipients?.find((r: RecipientRow) => r.email === sig.signer_email)?.status
       })),
       verification: {
         merkleRoot,
@@ -537,7 +624,7 @@ export class EnhancedCertificate {
    * @param certificateId ID of the certificate to verify
    * @returns Verification result with detailed information
    */
-  async verifyEnhancedCertificate(certificateId: string): Promise<any> {
+  async verifyEnhancedCertificate(certificateId: string): Promise<CertificateVerificationResult> {
     // Get certificate from database
     const { data: certificate, error: certificateError } = await this.supabase
       .from('certificates')
@@ -698,9 +785,9 @@ export class EnhancedCertificate {
    * @param entityId ID of signature or document
    * @returns Verification result
    */
-  private async verifyMerkleRoot(certificateData: any, entityId: string): Promise<{
+  private async verifyMerkleRoot(certificateData: CertificateVerificationInput, entityId: string): Promise<{
     isValid: boolean;
-    details?: any;
+    details?: Record<string, unknown>;
   }> {
     try {
       let merkleData: string[] = [];
@@ -763,7 +850,7 @@ export class EnhancedCertificate {
           document.signature_requests.id
         ];
         
-        signatures.forEach((sig: any) => {
+        signatures.forEach((sig: SignatureRow) => {
           merkleData.push(sig.id);
           merkleData.push(sig.signer_email);
           merkleData.push(sig.signed_at);
@@ -796,7 +883,7 @@ export class EnhancedCertificate {
    */
   private async verifyImmutableTimestamp(timestamp: string, timestampHash: string, proof: string): Promise<{
     isValid: boolean;
-    details?: any;
+    details?: Record<string, unknown>;
   }> {
     try {
       // Find the timestamp record
@@ -839,8 +926,8 @@ export class EnhancedCertificate {
    * @param signatures Array of signatures
    * @returns Certificate chain data
    */
-  private generateCertificateChain(signatures: any[]): any[] {
-    const chain: any[] = [];
+  private generateCertificateChain(signatures: SignatureRow[]): CertificateChainEntry[] {
+    const chain: CertificateChainEntry[] = [];
     
     // Create chain based on signing order
     signatures.sort((a, b) => new Date(a.signed_at).getTime() - new Date(b.signed_at).getTime())
@@ -873,7 +960,7 @@ export class EnhancedCertificate {
    * @param action Action performed
    * @param details Additional details
    */
-  private async createAuditLog(action: string, details: any): Promise<void> {
+  private async createAuditLog(action: string, details: Record<string, unknown>): Promise<void> {
     await this.supabase
       .from('audit_logs')
       .insert({

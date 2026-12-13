@@ -44,13 +44,18 @@ import {
   getSecurityFingerprint
 } from '../security';
 
+// The in-memory store the tests reset lives on the global object.
+const globalRateLimitStore = global as typeof global & {
+  rateLimitStore?: Map<string, unknown>;
+};
+
 describe('Security Module', () => {
   beforeEach(() => {
     // Reset rate limit store before each test
-    if (typeof (global as any).rateLimitStore === 'undefined') {
-      (global as any).rateLimitStore = new Map();
+    if (typeof globalRateLimitStore.rateLimitStore === 'undefined') {
+      globalRateLimitStore.rateLimitStore = new Map();
     } else {
-      (global as any).rateLimitStore.clear();
+      globalRateLimitStore.rateLimitStore.clear();
     }
     localStorageMock.clear();
   });
@@ -60,10 +65,10 @@ describe('Security Module', () => {
   });
   beforeEach(() => {
     // Reset rate limit store before each test
-    if (typeof (global as any).rateLimitStore === 'undefined') {
-      (global as any).rateLimitStore = new Map();
+    if (typeof globalRateLimitStore.rateLimitStore === 'undefined') {
+      globalRateLimitStore.rateLimitStore = new Map();
     } else {
-      (global as any).rateLimitStore.clear();
+      globalRateLimitStore.rateLimitStore.clear();
     }
   });
 

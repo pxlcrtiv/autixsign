@@ -6,10 +6,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Users, FileText, Activity, DollarSign, PenTool, LogOut, Search, Calendar, AlertTriangle, CheckCircle, Clock, Filter, FileSignature, Download } from 'lucide-react';
+import { Users, FileText, Activity, DollarSign, PenTool, LogOut, Search, AlertTriangle, CheckCircle, Clock, Filter, FileSignature } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useToast } from '@/hooks/use-toast';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { getErrorMessage } from '@/lib/errorHandler';
+import type { Database } from '@/integrations/supabase/types';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
@@ -44,8 +46,26 @@ interface DocumentCertificate {
   blockchain_timestamp?: string;
 }
 
+type AdminUserProfile = Database['public']['Tables']['profiles']['Row'];
+type AdminDocument = Database['public']['Tables']['documents']['Row'] & {
+  certificate_type?: string;
+};
+
+interface AnalyticsChartPoint {
+  day: string;
+  count?: number;
+  created?: number;
+  signed?: number;
+  completed?: number;
+}
+
+interface AnalyticsData {
+  users: AnalyticsChartPoint[];
+  documents: AnalyticsChartPoint[];
+}
+
 const AdminDashboard = () => {
-  const { user, signOut, accessToken } = useAuth();
+  const { user, signOut, session } = useAuth();
   const { toast } = useToast();
   const [stats, setStats] = useState<AdminStats>({
     totalUsers: 0,
@@ -53,8 +73,8 @@ const AdminDashboard = () => {
     activeSubscriptions: 0,
     monthlyRevenue: 0
   });
-  const [users, setUsers] = useState<any[]>([]);
-  const [documents, setDocuments] = useState<any[]>([]);
+  const [users, setUsers] = useState<AdminUserProfile[]>([]);
+  const [documents, setDocuments] = useState<AdminDocument[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingLogs, setLoadingLogs] = useState(false);
@@ -64,16 +84,16 @@ const AdminDashboard = () => {
   const [selectedRequestId, setSelectedRequestId] = useState<string>('');
   const [requestIds, setRequestIds] = useState<Array<{ id: string, title: string }>>([]);
   const [certificateModalOpen, setCertificateModalOpen] = useState(false);
-  const [selectedCertificate, setSelectedCertificate] = useState<any>(null);
+  const [selectedCertificate, setSelectedCertificate] = useState<DocumentCertificate | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [selectedUser, setSelectedUser] = useState<AdminUserProfile | null>(null);
   const [newRole, setNewRole] = useState<string>('');
   const [isRoleChangeDialogOpen, setIsRoleChangeDialogOpen] = useState(false);
   const [newSubStatus, setNewSubStatus] = useState<string>('');
   const [isSubChangeDialogOpen, setIsSubChangeDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('users');
-  const [analyticsData, setAnalyticsData] = useState<any>(null);
+  const [analyticsData, setAnalyticsData] = useState<AnalyticsData | null>(null);
 
   useEffect(() => {
     fetchAdminData();
@@ -96,10 +116,10 @@ const AdminDashboard = () => {
 
       // Update local state
       setUsers(users.map(u => u.id === selectedUser.id ? { ...u, subscription_status: newSubStatus } : u));
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: 'Error updating subscription',
-        description: error.message,
+        description: getErrorMessage(error),
         variant: 'destructive',
       });
     } finally {
@@ -120,10 +140,10 @@ const AdminDashboard = () => {
       const { data, error } = await supabase.functions.invoke('get-analytics-data');
       if (error) throw error;
       setAnalyticsData(data);
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: 'Failed to load analytics data',
-        description: error.message,
+        description: getErrorMessage(error),
         variant: 'destructive',
       });
     }
@@ -146,10 +166,10 @@ const AdminDashboard = () => {
 
       // Update local state
       setUsers(users.map(u => u.id === selectedUser.id ? { ...u, role: newRole } : u));
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: 'Error updating role',
-        description: error.message,
+        description: getErrorMessage(error),
         variant: 'destructive',
       });
     } finally {
@@ -217,7 +237,7 @@ const AdminDashboard = () => {
         .select('id, title');
       
       if (requestsData) {
-        setRequestIds(requestsData.map((req: any) => ({ 
+        setRequestIds(requestsData.map(req => ({ 
           id: req.id, 
           title: req.title || `Request ${req.id.substring(0, 8)}` 
         })));
@@ -245,7 +265,7 @@ const AdminDashboard = () => {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${accessToken}`
+          'Authorization': `Bearer ${session?.access_token}`
         }
       });
 
@@ -306,11 +326,11 @@ const AdminDashboard = () => {
           variant: "destructive"
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error fetching certificate:', error);
       toast({
         title: "Error fetching certificate",
-        description: error.message || "Failed to retrieve document certificate",
+        description: getErrorMessage(error) || "Failed to retrieve document certificate",
         variant: "destructive"
       });
     }
@@ -364,11 +384,11 @@ const AdminDashboard = () => {
           variant: "destructive"
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error verifying certificate:', error);
       toast({
         title: "Error verifying certificate",
-        description: error.message || "Failed to verify certificate",
+        description: getErrorMessage(error) || "Failed to verify certificate",
         variant: "destructive"
       });
     } finally {
@@ -540,7 +560,7 @@ const AdminDashboard = () => {
                           </SelectContent>
                         </Select>
                         <Select
-                          value={user.subscription_status}
+                          value={user.subscription_status as string}
                           onValueChange={(value) => {
                             setSelectedUser(user);
                             setNewSubStatus(value);

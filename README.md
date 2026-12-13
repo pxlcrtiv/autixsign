@@ -42,23 +42,8 @@ AutoSign is a feature-complete electronic signature platform built with modern w
 
 ## 📚 Documentation
 
-### Versioned Documentation
-To maintain a clear history of project planning and progress, we use a versioned documentation system:
-
-- **Implementation Plans**:
-  - `IMPLEMENTATION_PLAN.md` - Symlink to the latest version (currently v1.1)
-  - `IMPLEMENTATION_PLAN_v1.0.md` - Initial implementation plan
-  - `IMPLEMENTATION_PLAN_v1.1.md` - Updated plan with completed features and refined tasks
-
-- **Project Audits**:
-  - `PROJECT_AUDIT.md` - Symlink to the latest version (currently v1.1)
-  - `PROJECT_AUDIT_v1.0.md` - Initial project audit
-  - `PROJECT_AUDIT_v1.1.md` - Comprehensive audit with detailed implementation status
-
-### Additional Documentation
-- `FEATURE_DOCUMENTATION.md` - Detailed documentation of all features
-- `TODO.md` - Task tracking
-- `IMPLEMENTATION_STATUS.md` - Current implementation status overview
+- `CONTEXT.md` - Project context: what this is, tech stack, layout, and where work is tracked
+- `AGENTS.md` + `docs/agents/` - Agent skill configuration (issue tracker, triage labels, domain docs)
 
 ## 🛠️ Tech Stack
 - **Frontend**: React, TypeScript, Vite, Tailwind CSS
@@ -92,10 +77,10 @@ To maintain a clear history of project planning and progress, we use a versioned
 ## 🚧 Development Status
 The project is currently in the final stages of development, with all core functionality implemented. Remaining tasks focus on advanced features, accessibility improvements, and thorough testing before production deployment.
 
-For detailed information on completed features and remaining tasks, please refer to the latest implementation plan and project audit documents.
+For detailed information on completed features and remaining work, see `CONTEXT.md` and the open GitHub issues.
 
 ## 🤝 Contributing
-Contributions to AutoSign are welcome. Please refer to the implementation plan and project audit for areas where help is needed.
+Contributions to AutoSign are welcome. Please check the open GitHub issues for areas where help is needed.
 
 ## 📅 Project Timeline
 - **v1.0**: Initial release with core signing functionality

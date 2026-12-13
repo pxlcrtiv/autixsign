@@ -1,6 +1,8 @@
-# AutoSign Context
+# CONTEXT.md
 
-A feature-complete electronic-signature platform and an aspiring **DocuSign competitor** with an AI-native, beyond-PDF roadmap.
+Single source of context for this repository. This file replaces the old pile of implementation plans, audits, and status documents (removed Nov 2026).
+
+**AutoSign** — a feature-complete electronic-signature platform and an aspiring **DocuSign competitor** with an AI-native, beyond-PDF roadmap. Users upload documents, send them to recipients for signature (draw/type/upload), and track completion with audit trails, certificates, and legal timestamps.
 
 ## Domain language
 
@@ -12,23 +14,41 @@ A feature-complete electronic-signature platform and an aspiring **DocuSign comp
 - **Webhook / Callback** — external notification of signature events.
 - **Rate limit / Session** — client-side UX guards (real enforcement is server-side).
 
-## Stack
+## Tech stack
 
-- Frontend: React 18 + TypeScript + Vite + Tailwind + shadcn/ui (Radix).
-- Backend: Supabase (Postgres, Auth, Storage, Edge Functions).
-- Payments: Paystack (NGN / African markets).
-- Email: Resend.
-- Analytics: Sentry + Slack webhooks (optional).
+- **Frontend**: React + TypeScript + Vite, Tailwind CSS, shadcn/ui (Radix)
+- **Backend**: Supabase — Postgres (with RLS), Edge Functions (Deno), Storage
+- **Auth**: Supabase Auth (JWT)
+- **Email**: Resend
+- **Billing**: Paystack (NGN / African markets, subscriptions)
+- **Package manager**: Bun (CI), npm works locally
+- **Tests**: Vitest (unit), Playwright (e2e under `e2e/`, not yet wired — see gaps)
 
-## Known weak spots (maintained here)
+## Layout
 
-1. `sanitizeInput` (validation.ts) delegates to DOMPurify, which is a **no-op in Node / Edge Functions** — `<script>` is NOT stripped server-side. Browser path also mangles allowed tags.
-2. `security.sanitizeEmail` is inconsistent with `validation.sanitizeEmail` (whitespace/case).
-3. Password policy split-brain: `checkPasswordStrength` requires a special char; `passwordSchema` does not.
-4. `getSecurityFingerprint` uses `hash = hash & hash` (no-op) — unstable fingerprint.
-5. `rateLimit.ts` starts an unstoppable `setInterval` at import — breaks `vitest` exit and leaks.
-6. `monitoring.ts` attaches global error listeners at import — double-fire on re-import/HMR.
+- `src/` — frontend (pages, components, services, lib — `src/lib/*` is the testable pure-logic core)
+- `supabase/functions/` — edge functions (send-signature-request, complete-signature, admin functions, …) with a `_shared/` folder for cross-function helpers
+- `supabase/migrations/` — SQL migrations incl. RLS policies
+- `scripts/rls-test.sh` — local RLS regression harness (throwaway Postgres + all migrations + assertions)
+- `e2e/` — Playwright flows (dependency not yet installed)
+- `docs/adr/` — architecture decisions; `docs/agents/` — agent skill config; `docs/research/` — market/positioning research
 
-## Strategy direction (working doc)
+## Where work is tracked
 
-Founder wants AutoSign positioned vs DocuSign on: (a) AI-native contract intelligence beyond signatures, (b) emerging-market-first (Paystack, local currency), (c) developer-first embedded signing. Research in `docs/research/`.
+GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026 code review lives in issues **#17–#26**, wired with blocking dependencies. All are labelled `ready-for-agent`.
+
+## Known gaps (maintained here)
+
+From the Nov 2026 review — details and fixes live in the issues, not re-listed here:
+
+- RLS recipient policies were too permissive (`USING (true)`) — forgeable signatures (#17)
+- Several edge functions import a shared CORS module that doesn't exist (#18)
+- Watermarking, completion emails, and expiration reminders are implemented but never triggered (#20, #21, #22)
+
+Still open after the security-hardening chain:
+
+- `security.sanitizeEmail` and `validation.sanitizeEmail` are duplicated with different bodies — one must win.
+- Password policy split-brain: `passwordSchema` does not derive from `PASSWORD_POLICY` as ADR-0001 requires (a `§` password passes Zod, fails the strength meter).
+- `get_signing_context` document preview: anon signers can't create storage signed URLs, so the preview falls back to "not available".
+
+Keep this section honest: update it when issues close; delete entries rather than letting them rot.

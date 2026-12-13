@@ -3,14 +3,32 @@ import { useState, useEffect } from 'react';
 interface ApiError {
   message: string;
   status?: number;
-  details?: any;
+  details?: unknown;
 }
+
+// Errors that reach us from the network are plain objects rather than Error instances.
+interface ErrorLikeObject {
+  message?: unknown;
+  error?: unknown;
+  status?: unknown;
+  details?: unknown;
+}
+
+// Mirrors `message || error || fallback` while always producing a string.
+const asMessage = (...candidates: unknown[]): string => {
+  for (const candidate of candidates) {
+    if (candidate) {
+      return typeof candidate === 'string' ? candidate : String(candidate);
+    }
+  }
+  return 'An unknown error occurred';
+};
 
 export const useErrorHandler = () => {
   const [error, setError] = useState<ApiError | null>(null);
   const [isErrorVisible, setIsErrorVisible] = useState(false);
 
-  const handleError = (err: any) => {
+  const handleError = (err: unknown) => {
     let errorObj: ApiError;
 
     if (err instanceof Error) {
@@ -18,10 +36,11 @@ export const useErrorHandler = () => {
         message: err.message || 'An unknown error occurred',
       };
     } else if (typeof err === 'object' && err !== null) {
+      const errorObject = err as ErrorLikeObject;
       errorObj = {
-        message: err.message || err.error || 'An unknown error occurred',
-        status: err.status,
-        details: err.details || err,
+        message: asMessage(errorObject.message, errorObject.error),
+        status: typeof errorObject.status === 'number' ? errorObject.status : undefined,
+        details: errorObject.details || err,
       };
     } else {
       errorObj = {

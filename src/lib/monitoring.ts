@@ -5,7 +5,7 @@ export interface AnalyticsEvent {
   eventName: string;
   userId?: string;
   timestamp: string;
-  properties?: Record<string, any>;
+  properties?: Record<string, unknown>;
   page?: string;
   userAgent?: string;
 }
@@ -55,7 +55,7 @@ class MonitoringService {
     const analyticsEvent: AnalyticsEvent = {
       ...event,
       timestamp: new Date().toISOString(),
-      userId: event.userId || this.userId,
+      userId: event.userId || this.userId || undefined,
       userAgent: navigator.userAgent,
       page: event.page || window.location.pathname
     };
@@ -87,7 +87,7 @@ class MonitoringService {
     });
   }
 
-  public trackError(error: Error, context?: any): void {
+  public trackError(error: Error, context?: unknown): void {
     logger.error(`Tracked error: ${error.message}`, error, context);
 
     this.trackEvent({
@@ -101,7 +101,7 @@ class MonitoringService {
     });
   }
 
-  public measurePerformance(metricName: string, value: number, context?: any): void {
+  public measurePerformance(metricName: string, value: number, context?: unknown): void {
     logger.info(`Performance metric: ${metricName}`, {
       value,
       context,
@@ -133,7 +133,7 @@ class MonitoringService {
       metrics.pageLoadTime = timing.loadEventEnd - timing.navigationStart;
       
       // Check if connection is slow
-      const connection = (navigator as any).connection;
+      const connection = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
       if (connection && connection.effectiveType && 
           (connection.effectiveType === 'slow-2g' || connection.effectiveType === '2g')) {
         metrics.networkStatus = 'slow';
@@ -153,7 +153,7 @@ class MonitoringService {
     };
   }
 
-  public captureUserInteraction(element: string, action: string, context?: any): void {
+  public captureUserInteraction(element: string, action: string, context?: unknown): void {
     this.trackEvent({
       eventName: 'user_interaction',
       properties: {
@@ -164,7 +164,7 @@ class MonitoringService {
     });
   }
 
-  public captureFormSubmission(formName: string, success: boolean, context?: any): void {
+  public captureFormSubmission(formName: string, success: boolean, context?: unknown): void {
     this.trackEvent({
       eventName: success ? 'form_submission_success' : 'form_submission_error',
       properties: {
@@ -187,6 +187,9 @@ let globalListenersRegistered = false;
 export function registerMonitoringListeners(): void {
   if (typeof window === 'undefined' || globalListenersRegistered) return;
   globalListenersRegistered = true;
+
+  // Page-load timestamp stored on window for the visibility handler below
+  const pageLoadWindow = window as Window & { _pageLoadTime?: number };
 
   // Track page views
   monitoringService.trackPageView(window.location.pathname);
@@ -214,12 +217,12 @@ export function registerMonitoringListeners(): void {
       monitoringService.trackEvent({
         eventName: 'page_exit',
         properties: {
-          duration: Math.round((Date.now() - (window as any)._pageLoadTime) / 1000),
+          duration: Math.round((Date.now() - pageLoadWindow._pageLoadTime!) / 1000),
           page: window.location.pathname,
         },
       });
     } else {
-      (window as any)._pageLoadTime = Date.now();
+      pageLoadWindow._pageLoadTime = Date.now();
       monitoringService.trackEvent({
         eventName: 'page_focus',
         properties: {
@@ -230,7 +233,7 @@ export function registerMonitoringListeners(): void {
   });
 
   // Initialize page load time tracking
-  (window as any)._pageLoadTime = Date.now();
+  pageLoadWindow._pageLoadTime = Date.now();
 }
 
 if (typeof window !== 'undefined') {
@@ -238,26 +241,26 @@ if (typeof window !== 'undefined') {
 }
 
 // Export convenient tracking functions
-export const trackEvent = (name: string, properties?: Record<string, any>) => 
+export const trackEvent = (name: string, properties?: Record<string, unknown>) => 
   monitoringService.trackEvent({ eventName: name, properties });
 
 export const trackPageView = (pageName: string) => 
   monitoringService.trackPageView(pageName);
 
-export const trackError = (error: Error, context?: any) => 
+export const trackError = (error: Error, context?: unknown) => 
   monitoringService.trackError(error, context);
 
 export const capturePerformanceMetrics = () => 
   monitoringService.capturePerformanceMetrics();
 
-export const measurePerformance = (metricName: string, value: number, context?: any) =>
+export const measurePerformance = (metricName: string, value: number, context?: unknown) =>
   monitoringService.measurePerformance(metricName, value, context);
 
 export const startPerformanceTimer = (name: string) =>
   monitoringService.startPerformanceTimer(name);
 
-export const captureUserInteraction = (element: string, action: string, context?: any) =>
+export const captureUserInteraction = (element: string, action: string, context?: unknown) =>
   monitoringService.captureUserInteraction(element, action, context);
 
-export const captureFormSubmission = (formName: string, success: boolean, context?: any) =>
+export const captureFormSubmission = (formName: string, success: boolean, context?: unknown) =>
   monitoringService.captureFormSubmission(formName, success, context);

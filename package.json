@@ -9,7 +9,7 @@
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc -b --force",
     "preview": "vite preview",
     "test": "vitest",
     "test:ui": "vitest --ui",
