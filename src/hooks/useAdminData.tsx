@@ -409,6 +409,27 @@ export const useAdminData = () => {
     }).format(date);
   };
 
+  // Ticket #41: generate (or regenerate) the audit-trail PDF for a request
+  // and hand back its URL for the tab to open.
+  const handleGenerateAuditTrail = async (requestId: string): Promise<string | null> => {
+    try {
+      const { data, error } = await supabase.functions.invoke('generate-audit-trail', {
+        body: { signatureRequestId: requestId },
+      });
+      if (error) throw new Error(error.message);
+      const url = (data as { auditTrailUrl?: string } | null)?.auditTrailUrl;
+      if (!url) throw new Error('No audit trail URL returned');
+      return url;
+    } catch (generateError) {
+      console.error('Failed to generate audit trail:', generateError);
+      toast({
+        title: 'Audit trail export failed',
+        description: getErrorMessage(generateError),
+      });
+      return null;
+    }
+  };
+
   const handleSignOut = async () => {
     await signOut();
   };
@@ -453,6 +474,7 @@ export const useAdminData = () => {
     fetchAnalyticsData,
     fetchAuditLogs,
     resetFilters,
+    handleGenerateAuditTrail,
     handleViewCertificate,
     handleVerifyCertificate,
     formatDate,

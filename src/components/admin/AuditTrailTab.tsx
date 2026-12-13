@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabsContent } from '@/components/ui/tabs';
@@ -11,6 +12,18 @@ interface AuditTrailTabProps {
 }
 
 export const AuditTrailTab = ({ controller }: AuditTrailTabProps) => {
+  const [exporting, setExporting] = useState(false);
+
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const url = await handleGenerateAuditTrail(selectedRequestId);
+      if (url) window.open(url, '_blank');
+    } finally {
+      setExporting(false);
+    }
+  };
+
 
 // Audit-action → icon (moved out of the data hook: presentation, not data)
 function getActionIcon(action: string) {
@@ -35,6 +48,7 @@ function getActionIcon(action: string) {
     dateRange,
     setDateRange,
     selectedRequestId,
+    handleGenerateAuditTrail,
     setSelectedRequestId,
     requestIds,
     searchQuery,
@@ -103,6 +117,15 @@ function getActionIcon(action: string) {
                         ))}
                       </SelectContent>
                     </Select>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={selectedRequestId === 'all' || exporting}
+                      onClick={handleExport}
+                    >
+                      {exporting ? 'Generating…' : 'Export audit trail PDF'}
+                    </Button>
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-muted-foreground">Search</label>

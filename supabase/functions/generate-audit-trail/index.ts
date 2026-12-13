@@ -68,7 +68,6 @@ function formatDate(dateString: string): string {
 interface AuditTrailRequestDetails {
   title: string | null;
   created_at: string | null;
-  sent_at: string | null;
   completed_at: string | null;
   status: string | null;
 }
@@ -176,7 +175,7 @@ async function generateAuditTrailPdf(
       { label: 'Document Title:', value: requestDetails.title || 'N/A' },
       { label: 'Document ID:', value: signatureRequestId },
       { label: 'Created Date:', value: requestDetails.created_at ? formatDate(requestDetails.created_at) : 'N/A' },
-      { label: 'Sent Date:', value: requestDetails.sent_at ? formatDate(requestDetails.sent_at) : 'N/A' },
+      { label: 'Sent Date:', value: requestDetails.created_at ? formatDate(requestDetails.created_at) : 'N/A' },
       { label: 'Completed Date:', value: requestDetails.completed_at ? formatDate(requestDetails.completed_at) : 'N/A' },
       { label: 'Status:', value: requestDetails.status || 'N/A' },
     ];
@@ -413,7 +412,7 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
     // Get signature request details
     const { data: signatureRequest, error: requestError } = await supabase
       .from('signature_requests')
-      .select('id, title, created_at, sent_at, completed_at, status, sender_id, message')
+      .select('id, title, created_at, completed_at, status, sender_id, message')
       .eq('id', signatureRequestId)
       .single();
 
@@ -424,9 +423,9 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
 
     // Get sender details
     const { data: sender, error: senderError } = await supabase
-      .from('users')
-      .select('id, full_name, email')
-      .eq('id', signatureRequest.sender_id)
+      .from('profiles')
+      .select('user_id as id, full_name, email')
+      .eq('user_id', signatureRequest.sender_id)
       .single();
 
     if (senderError && !sender) {
@@ -488,13 +487,10 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
 
       // Log audit trail generation
       await supabase.from('audit_logs').insert({
+        signature_request_id: signatureRequestId,
         action: 'audit_trail_generated',
-        entity_type: 'signature_request',
-        entity_id: signatureRequestId,
-        user_id: sender?.id,
-        details: JSON.stringify({
-          auditTrailPath
-        })
+        user_id: specificAuthCheck.userId ?? null,
+        details: JSON.stringify({ auditTrailPath })
       });
 
       // Add security headers

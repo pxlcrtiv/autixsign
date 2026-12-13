@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
@@ -21,7 +21,7 @@ const { controllerFixture } = vi.hoisted(() => ({
     users: [],
     documents: [],
     auditLogs: [],
-    requestIds: [],
+    requestIds: [] as Array<{ id: string; title: string }>,
     analyticsData: null,
     selectedCertificate: null,
     selectedUser: null,
@@ -55,6 +55,7 @@ const { controllerFixture } = vi.hoisted(() => ({
     handleVerifyCertificate: vi.fn(),
     formatDate: vi.fn(),
     handleSignOut: vi.fn(),
+    handleGenerateAuditTrail: vi.fn().mockResolvedValue('https://cdn.example/audit.pdf'),
   },
 }));
 
@@ -126,5 +127,32 @@ describe('AdminDashboard sections (ticket #25)', () => {
     expect(await screen.findByText('Audit Trail Viewer')).toBeInTheDocument();
     expect(screen.getByText('All requests')).toBeInTheDocument();
     expect(screen.queryByText('User Management')).not.toBeInTheDocument();
+  });
+
+  it('exports an audit trail PDF for the selected request (ticket #41)', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const previousRequest = controllerFixture.selectedRequestId;
+    const previousIds = controllerFixture.requestIds;
+    controllerFixture.selectedRequestId = 'req-1';
+    controllerFixture.requestIds = [{ id: 'req-1', title: 'Contract' }];
+    controllerFixture.handleGenerateAuditTrail.mockClear();
+
+    try {
+      renderPage();
+      await userEvent.click(screen.getByRole('tab', { name: 'Audit Trail' }));
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: 'Export audit trail PDF' })
+      );
+
+      await waitFor(() =>
+        expect(controllerFixture.handleGenerateAuditTrail).toHaveBeenCalledWith('req-1')
+      );
+      expect(openSpy).toHaveBeenCalledWith('https://cdn.example/audit.pdf', '_blank');
+    } finally {
+      controllerFixture.selectedRequestId = previousRequest;
+      controllerFixture.requestIds = previousIds;
+      openSpy.mockRestore();
+    }
   });
 });
