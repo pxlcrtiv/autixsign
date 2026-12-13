@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
+import { resolveUserByToken } from "../_shared/auth.ts";
 
 // Initialize Supabase client
 const supabaseClient = createClient(
@@ -58,7 +59,7 @@ const handler = async (req: Request) => {
 
       // Get user ID for rate limiting
       const authBearer = authHeader.replace('Bearer ', '');
-      const { data: { user } } = await supabaseClient.auth.getUser(authBearer);
+      const user = await resolveUserByToken(authBearer, supabaseClient);
       if (!user) {
         return new Response(
           JSON.stringify({ error: 'Unauthorized' }),
@@ -165,9 +166,9 @@ async function verifyUserAccessToSignatureRequest(signatureRequestId: string, au
 
   // Get the authenticated user
   const authBearer = authHeader.replace('Bearer ', '');
-  const { data: { user }, error: userError } = await supabaseClient.auth.getUser(authBearer);
+  const user = await resolveUserByToken(authBearer, supabaseClient);
 
-  if (userError || !user) {
+  if (!user) {
     return false;
   }
 

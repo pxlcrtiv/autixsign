@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit, sendRateLimitResponse, getCachedData, setCachedData } from "../_shared/rateLimiter.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { authenticateCaller } from "../_shared/auth.ts";
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -9,16 +9,14 @@ serve(async (req) => {
   }
 
   try {
-    const supabaseClient = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-      { global: { headers: { Authorization: req.headers.get('Authorization')! } } }
-    );
-
-    const { data: { user } } = await supabaseClient.auth.getUser();
-    if (!user) {
+    // Shared auth preamble (ticket #19): identity from the caller's token,
+    // client keeps this layer's service-role convention (ADR-0003).
+    const caller = await authenticateCaller(req);
+    if (!caller) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
+
+    const { user, client: supabaseClient } = caller;
 
     const { data: profile, error: profileError } = await supabaseClient
       .from('profiles')

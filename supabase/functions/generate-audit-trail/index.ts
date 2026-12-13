@@ -328,8 +328,8 @@ async function verifyUserAccessToAuditTrail(signatureRequestId: string, authHead
   }
 
   // Verify user token
-  const { data: { user }, error: userError } = await supabase.auth.getUser(authToken);
-  if (userError || !user) {
+  const user = await resolveUserByToken(authToken, supabase);
+  if (!user) {
     return { authorized: false };
   }
 

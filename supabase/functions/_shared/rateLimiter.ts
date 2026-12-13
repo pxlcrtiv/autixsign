@@ -162,13 +162,9 @@ export async function getUserId(req: Request, supabase: SupabaseAuthClient): Pro
     }
 
     const token = authHeader.substring(7);
-    const { data: { user }, error } = await supabase.auth.getUser(token);
+    const user = await resolveUserByToken(token, supabase as Parameters<typeof resolveUserByToken>[1]);
 
-    if (error || !user) {
-      return null;
-    }
-
-    return user.id;
+    return user?.id ?? null;
   } catch (error) {
     console.error('Error getting user ID:', error);
     return null;

@@ -10,6 +10,7 @@ import type {
 } from './enhanced-certificate.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 import { corsHeaders as baseCorsHeaders, securityHeaders } from "../_shared/cors.ts";
+import { resolveUserByToken } from "../_shared/auth.ts";
 
 // Every certificate response carries the CORS pair AND the hardening headers
 // its original local block bundled (restored after review caught the loss).
@@ -572,7 +573,7 @@ async function checkRateLimitForCertificate(operation: string, authHeader: strin
   let identifier = 'anonymous';
   if (authHeader) {
     const authBearer = authHeader.replace('Bearer ', '');
-    const { data: { user } } = await supabaseClient.auth.getUser(authBearer);
+    const user = await resolveUserByToken(authBearer, supabaseClient);
     if (user) {
       identifier = user.id;
     }
@@ -592,9 +593,9 @@ async function verifyUserAccessToCertificate(entityId: string, entityType: 'sign
 
   // Get the authenticated user
   const authBearer = authHeader.replace('Bearer ', '');
-  const { data: { user }, error: userError } = await supabaseClient.auth.getUser(authBearer);
+  const user = await resolveUserByToken(authBearer, supabaseClient);
 
-  if (userError || !user) {
+  if (!user) {
     return false;
   }
 

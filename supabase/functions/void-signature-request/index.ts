@@ -1,22 +1,13 @@
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-import { createClient } from '@supabase/supabase-js';
-import { cors } from 'hono/cors';
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from "@supabase/supabase-js";
+import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
-
-export const corsOptions = {
-  origin: ['http://localhost:3000', 'https://your-deployed-app.com'],
-  allowHeaders: ['Content-Type', 'Authorization'],
-  methods: ['POST', 'OPTIONS'],
-};
-
-const app = new Hono();
-app.use('*', cors(corsOptions));
+import { resolveUserByToken } from "../_shared/auth.ts";
 
 // Initialize Supabase client
 const supabaseAdmin = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+  Deno.env.get('SUPABASE_URL') || '',
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '',
   {
     auth: {
       autoRefreshToken: false,
@@ -37,24 +28,6 @@ const validateRequest = (request: VoidSignatureRequestBody) => {
     return { valid: false, error: 'Missing required field: requestId' };
   }
   return { valid: true };
-};
-
-// Get user from authorization header
-const getUserFromAuth = async (authHeader?: string) => {
-  if (!authHeader) {
-    throw new Error('Authorization header is required');
-  }
-
-  const token = authHeader.replace('Bearer ', '');
-  try {
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !data?.user) {
-      throw new Error('Invalid or expired authentication token');
-    }
-    return data.user;
-  } catch (error) {
-    throw new Error('Authentication failed: ' + (error as Error).message);
-  }
 };
 
 // Update signature request status to voided
@@ -108,37 +81,52 @@ const voidSignatureRequest = async (requestId: string, userId: string) => {
 };
 
 // Main handler
-app.post('/', async (c) => {
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+
+serve(async (req) => {
+  const { pathname } = new URL(req.url);
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsPreflightHeaders });
+  }
+  if (req.method === 'GET' && pathname === '/health') {
+    return json({ status: 'ok' });
+  }
+  if (req.method !== 'POST' || pathname !== '/') {
+    return json({ error: 'Not found' }, 404);
+  }
+
   try {
-    const authHeader = c.req.header('Authorization');
-    const user = await getUserFromAuth(authHeader);
-    
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      throw new Error('Authorization header is required');
+    }
+    const user = await resolveUserByToken(authHeader.replace('Bearer ', ''), supabaseAdmin);
+    if (!user) {
+      throw new Error('Invalid or expired authentication token');
+    }
+
     // Check rate limiting (20 requests per minute per user)
     const rateLimitResult = await checkRateLimit(user.id, 20, 60);
     if (!rateLimitResult.allowed) {
       return sendRateLimitResponse(rateLimitResult);
     }
-    
-    const requestBody = await c.req.json();
-    
+
+    const requestBody = await req.json();
+
     const validation = validateRequest(requestBody);
     if (!validation.valid) {
-      return c.json({ error: validation.error }, 400);
+      return json({ error: validation.error }, 400);
     }
 
     const result = await voidSignatureRequest(requestBody.requestId, user.id);
-    return c.json(result, 200);
+    return json(result, 200);
   } catch (error) {
     console.error('Error voiding signature request:', error);
-    return c.json({ error: (error as Error).message }, 500);
+    return json({ error: (error as Error).message }, 500);
   }
 });
-
-// Health check endpoint
-app.get('/health', (c) => {
-  return c.json({ status: 'ok' });
-});
-
-serve(app);
-
-export default app;
