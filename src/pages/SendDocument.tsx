@@ -240,7 +240,7 @@ export default function SendDocument() {
       // Show processing toast
       toast("Processing your signature request...", { duration: 0 });
 
-      const { error } = await supabase.functions.invoke("send-signature-request", {
+      const { data, error } = await supabase.functions.invoke("send-signature-request", {
         body: {
           documentId: selectedDocument,
           title,
@@ -260,7 +260,15 @@ export default function SendDocument() {
 
       // Replace processing toast with success
       toast.dismiss();
-      toast.success("Signature request sent successfully!");
+      if (watermarkEnabled && data?.watermarkApplied === false) {
+        // Never fail the send silently: recipients would read the
+        // unwatermarked original while the sender sees plain success.
+        toast.error(
+          "Signature request sent, but watermarking failed — recipients will see the original document."
+        );
+      } else {
+        toast.success("Signature request sent successfully!");
+      }
 
       // Add delay before navigation for the user to see the success message
       setTimeout(() => {
