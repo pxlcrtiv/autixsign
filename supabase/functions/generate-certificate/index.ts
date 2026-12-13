@@ -39,8 +39,6 @@ function calculateExpirationDate(years = 5): string {
   return now.toISOString();
 }
 
-// Result shape for legacy (standard) signature certificates
-
 // Result shape for legacy (standard) document certificates
 interface StandardDocumentCertificateResult {
   success: boolean;
@@ -66,17 +64,6 @@ interface RecipientRow {
   status: string;
 }
 
-// Row shape used when reading from the certificates table
-
-// Summary of a stored certificate returned to API callers
-interface CertificateSummary {
-  certificateId: string;
-  certificate: CertificatePayload;
-  status: string;
-  generatedAt: string;
-  expiresAt: string;
-  hash: string;
-}
 
 
 
@@ -214,7 +201,6 @@ async function generateDocumentCertificate(signatureRequestId: string): Promise<
   };
 }
 
-// Enhanced certificate for a document
 // Standard certificate verification
 async function verifyCertificate(certificateId: string): Promise<CertificateVerificationResult> {
   // Get certificate from database
@@ -333,12 +319,6 @@ async function verifyCertificate(certificateId: string): Promise<CertificateVeri
     version: 'standard'
   };
 }
-
-// Get certificate by ID
-
-// Get certificates for a document
-
-// Get certificates for a signature
 
 // Verify user access to generate a certificate
 // Rate limiting check using Redis

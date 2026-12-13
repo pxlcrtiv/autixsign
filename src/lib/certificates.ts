@@ -116,7 +116,11 @@ export interface CertificateTypesSource {
         column: string,
         values: string[]
       ): PromiseLike<{
-        data: Array<{ document_id: string | null; type: string | null }> | null;
+        data: Array<{
+          document_id: string | null;
+          type: string | null;
+          generated_at?: string;
+        }> | null;
         error: { message: string } | null;
       }>;
     };
@@ -136,7 +140,7 @@ export async function fetchCertificateTypesForDocuments(
 
   const { data, error } = await client
     .from('certificates')
-    .select('document_id, type')
+    .select('document_id, type, generated_at')
     .in('document_id', documentIds);
 
   if (error) {
@@ -144,9 +148,14 @@ export async function fetchCertificateTypesForDocuments(
     return {};
   }
 
+  // Newest certificate per document wins: PostgREST does not guarantee row
+  // order for .in() queries, so sort here and keep the first occurrence.
+  const rows = [...(data ?? [])].sort((a, b) =>
+    (b.generated_at ?? '').localeCompare(a.generated_at ?? '')
+  );
   const types: Record<string, 'standard' | 'enhanced'> = {};
-  for (const row of data ?? []) {
-    if (row.document_id) {
+  for (const row of rows) {
+    if (row.document_id && !(row.document_id in types)) {
       types[row.document_id] = row.type === 'enhanced' ? 'enhanced' : 'standard';
     }
   }

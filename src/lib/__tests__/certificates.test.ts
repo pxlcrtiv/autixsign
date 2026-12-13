@@ -65,7 +65,7 @@ describe('mapCertificateRow', () => {
 });
 
 describe('fetchCertificateTypesForDocuments', () => {
-  const makeClient = (rows: Array<{ document_id: string | null; type: string | null }> | null, error: { message: string } | null = null) => {
+  const makeClient = (rows: Array<{ document_id: string | null; type: string | null; generated_at?: string }> | null, error: { message: string } | null = null) => {
     const inFn = vi.fn().mockResolvedValue({ data: rows, error });
     const selectFn = vi.fn().mockReturnValue({ in: inFn });
     const fromFn = vi.fn().mockReturnValue({ select: selectFn });
@@ -89,6 +89,17 @@ describe('fetchCertificateTypesForDocuments', () => {
 
     const failing = makeClient(null, { message: 'boom' });
     expect(await fetchCertificateTypesForDocuments(failing.client, ['d1'])).toEqual({});
+  });
+
+  it('prefers the NEWEST certificate when a document has several (spec follow-up)', async () => {
+    const { client, inFn } = makeClient([
+      { document_id: 'd1', type: 'standard', generated_at: '2026-01-01T00:00:00Z' },
+      { document_id: 'd1', type: 'enhanced', generated_at: '2026-06-01T00:00:00Z' },
+      { document_id: 'd1', type: 'standard', generated_at: '2025-01-01T00:00:00Z' },
+    ]);
+    const map = await fetchCertificateTypesForDocuments(client, ['d1']);
+    expect(map).toEqual({ d1: 'enhanced' });
+    expect(inFn).toHaveBeenCalledWith('document_id', ['d1']);
   });
 
   it('short-circuits without querying when no document is completed', async () => {
