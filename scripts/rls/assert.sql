@@ -164,3 +164,46 @@ RESET ROLE;
 RESET request.jwt.claim.sub;
 
 \echo 'RLS assertions passed'
+
+-- Certificates visibility (issue #50: the admin modal's RLS read path).
+
+-- O) anon sees no certificates
+SET ROLE anon;
+DO $$ DECLARE n integer; BEGIN
+  SELECT count(*) INTO n FROM public.certificates;
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL O: anon sees % certificate rows', n; END IF;
+END $$;
+
+-- P) the sender sees the certificate on their own document
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
+DO $$ DECLARE n integer; BEGIN
+  SELECT count(*) INTO n FROM public.certificates;
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL P: sender sees % certificate rows', n; END IF;
+END $$;
+
+-- Q) a recipient sees it too (matched by the email claim, per the policy)
+SET request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
+SET request.jwt.claim.email = 'bob@example.com';
+DO $$ DECLARE n integer; BEGIN
+  SELECT count(*) INTO n FROM public.certificates;
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL Q: recipient sees % certificate rows', n; END IF;
+END $$;
+RESET request.jwt.claim.email;
+
+-- R) a stranger sees none
+SET request.jwt.claim.sub = '33333333-3333-3333-3333-333333333333';
+DO $$ DECLARE n integer; BEGIN
+  SELECT count(*) INTO n FROM public.certificates;
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL R: stranger sees % certificate rows', n; END IF;
+END $$;
+
+-- R2) an admin sees all certificates (the admin modal's read path)
+SET request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
+DO $$ DECLARE n integer; BEGIN
+  SELECT count(*) INTO n FROM public.certificates;
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL R2: admin sees % certificate rows', n; END IF;
+END $$;
+
+RESET ROLE;
+RESET request.jwt.claim.sub;

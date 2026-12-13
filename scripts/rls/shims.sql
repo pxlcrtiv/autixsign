@@ -30,18 +30,6 @@ LANGUAGE sql STABLE AS $$
   SELECT NULLIF(current_setting('request.jwt.claim.email', true), '')
 $$;
 
--- plpgsql so the body is validated at first call, after migrations create
--- public.user_roles (SQL-language functions validate at creation time).
-CREATE OR REPLACE FUNCTION auth.has_role(_role text) RETURNS boolean
-LANGUAGE plpgsql STABLE AS $$
-BEGIN
-  RETURN EXISTS (
-    SELECT 1 FROM public.user_roles
-    WHERE user_id = auth.uid() AND role::text = _role
-  );
-END;
-$$;
-
 -- storage schema
 CREATE SCHEMA IF NOT EXISTS storage;
 CREATE TABLE IF NOT EXISTS storage.buckets (

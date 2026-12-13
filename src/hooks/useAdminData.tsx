@@ -5,8 +5,10 @@ import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
 import {
   fetchDocumentCertificate,
+  fetchCertificateTypesForDocuments,
   type DocumentCertificate,
   type CertificateSource,
+  type CertificateTypesSource,
 } from '@/lib/certificates';
 import type { Database } from '@/integrations/supabase/types';
 import type { DocumentStatus } from "@/types";
@@ -185,28 +187,20 @@ export const useAdminData = () => {
         .select('*')
         .order('created_at', { ascending: false });
 
-      // For each document, get certificate type if it exists
-      const documentsWithCertType = await Promise.all(
-        (documentsData || []).map(async (doc) => {
-          if (doc.status === 'completed') {
-            try {
-              const { data } = await supabase.functions.invoke(
-                'generate-certificate/get-certificate',
-                {
-                  body: { documentId: doc.id }
-                }
-              );
-              
-              if (data && data.success && data.certificate && data.certificate.type) {
-                return { ...doc, certificate_type: data.certificate.type };
-              }
-            } catch (error) {
-              console.error('Error fetching certificate info:', error);
-            }
-          }
-          return doc;
-        })
+      // Certificate flavours for completed docs in ONE RLS query — the old
+      // code invoked 'generate-certificate/get-certificate' per document, a
+      // route that never existed (ticket #50).
+      const completedIds = (documentsData ?? [])
+        .filter((doc) => doc.status === 'completed')
+        .map((doc) => doc.id);
+      const certTypes = await fetchCertificateTypesForDocuments(
+        supabase as unknown as CertificateTypesSource,
+        completedIds
       );
+      const documentsWithCertType = (documentsData || []).map((doc) => ({
+        ...doc,
+        ...(certTypes[doc.id] ? { certificate_type: certTypes[doc.id] } : {}),
+      }));
 
       setUsers(usersData || []);
       setDocuments(documentsWithCertType as AdminDocument[]);

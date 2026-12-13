@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { mapCertificateRow, type CertificateRow } from '../certificates';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  mapCertificateRow,
+  fetchCertificateTypesForDocuments,
+  type CertificateRow,
+} from '../certificates';
 
 // Ticket #50: the admin modal read `certificate.type` / `documentTitle` off
 // an edge-function response whose route never existed. The data lives on the
@@ -10,6 +14,7 @@ const baseRow: CertificateRow = {
   id: 'cert-1',
   status: 'valid',
   generated_at: '2026-01-01T00:00:00Z',
+  expires_at: '2027-01-01T00:00:00Z',
   hash_value: 'abc123',
   type: 'standard',
   certificate_data: { documentTitle: 'Contract for Signing' },
@@ -56,5 +61,75 @@ describe('mapCertificateRow', () => {
     expect(mapped.type).toBe('enhanced');
     expect(mapped.verificationLevel).toBe('advanced');
     expect(mapped.blockchain_timestamp).toBe('2026-01-02T00:00:00Z');
+  });
+});
+
+describe('fetchCertificateTypesForDocuments', () => {
+  const makeClient = (rows: Array<{ document_id: string | null; type: string | null }> | null, error: { message: string } | null = null) => {
+    const inFn = vi.fn().mockResolvedValue({ data: rows, error });
+    const selectFn = vi.fn().mockReturnValue({ in: inFn });
+    const fromFn = vi.fn().mockReturnValue({ select: selectFn });
+    return { client: { from: fromFn }, inFn, fromFn };
+  };
+
+  it('returns a document_id -> type map from ONE query (was N dead edge calls)', async () => {
+    const { client, inFn } = makeClient([
+      { document_id: 'd1', type: 'standard' },
+      { document_id: 'd2', type: 'enhanced' },
+      { document_id: null, type: 'standard' },
+    ]);
+    const map = await fetchCertificateTypesForDocuments(client, ['d1', 'd2']);
+    expect(inFn).toHaveBeenCalledWith('document_id', ['d1', 'd2']);
+    expect(map).toEqual({ d1: 'standard', d2: 'enhanced' });
+  });
+
+  it('coerces unknown types and survives query errors', async () => {
+    const { client } = makeClient([{ document_id: 'd1', type: 'weird' }]);
+    expect(await fetchCertificateTypesForDocuments(client, ['d1'])).toEqual({ d1: 'standard' });
+
+    const failing = makeClient(null, { message: 'boom' });
+    expect(await fetchCertificateTypesForDocuments(failing.client, ['d1'])).toEqual({});
+  });
+
+  it('short-circuits without querying when no document is completed', async () => {
+    const { client, fromFn } = makeClient([]);
+    expect(await fetchCertificateTypesForDocuments(client, [])).toEqual({});
+    expect(fromFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('mapCertificateRow expiry coercion (spec #50: drifted from old getCertificate)', () => {
+  const NOW = new Date('2026-06-15T00:00:00Z');
+
+  it('reports an expired-but-valid row as expired, like the old edge route did', () => {
+    const mapped = mapCertificateRow(
+      { ...baseRow, status: 'valid', expires_at: '2026-06-01T00:00:00Z' },
+      NOW
+    );
+    expect(mapped.status).toBe('expired');
+  });
+
+  it('leaves a valid row with a future expiry alone', () => {
+    const mapped = mapCertificateRow(
+      { ...baseRow, status: 'valid', expires_at: '2026-07-01T00:00:00Z' },
+      NOW
+    );
+    expect(mapped.status).toBe('valid');
+  });
+
+  it('does not resurrect revoked rows and tolerates a missing expiry', () => {
+    expect(
+      mapCertificateRow({ ...baseRow, status: 'revoked', expires_at: '2026-01-01T00:00:00Z' }, NOW).status
+    ).toBe('revoked');
+    expect(
+      mapCertificateRow({ ...baseRow, expires_at: null }, NOW).status
+    ).toBe('valid');
+  });
+
+  it('defaults to wall-clock now when no reference time is given', () => {
+    const past = { ...baseRow, expires_at: '2000-01-01T00:00:00Z' };
+    expect(mapCertificateRow(past).status).toBe('expired');
+    const future = { ...baseRow, expires_at: '2999-01-01T00:00:00Z' };
+    expect(mapCertificateRow(future).status).toBe('valid');
   });
 });

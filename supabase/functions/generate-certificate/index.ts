@@ -5,8 +5,6 @@ import { EnhancedCertificate } from './enhanced-certificate.ts';
 import type {
   CertificatePayload,
   CertificateVerificationResult,
-  EnhancedCertificateResult,
-  EnhancedDocumentCertificateResult,
 } from './enhanced-certificate.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 import { corsHeaders as baseCorsHeaders, securityHeaders } from "../_shared/cors.ts";
@@ -42,13 +40,6 @@ function calculateExpirationDate(years = 5): string {
 }
 
 // Result shape for legacy (standard) signature certificates
-interface StandardCertificateResult {
-  success: boolean;
-  certificateId: string;
-  certificate: CertificatePayload;
-  hash: string;
-  version: string;
-}
 
 // Result shape for legacy (standard) document certificates
 interface StandardDocumentCertificateResult {
@@ -76,14 +67,6 @@ interface RecipientRow {
 }
 
 // Row shape used when reading from the certificates table
-interface CertificateRow {
-  id: string;
-  certificate_data: CertificatePayload;
-  status: string;
-  generated_at: string;
-  expires_at: string;
-  hash_value: string;
-}
 
 // Summary of a stored certificate returned to API callers
 interface CertificateSummary {
@@ -95,21 +78,7 @@ interface CertificateSummary {
   hash: string;
 }
 
-interface CertificateListResult {
-  success: boolean;
-  certificates: CertificateSummary[];
-  total: number;
-}
 
-interface CertificateResult {
-  success: boolean;
-  certificate: CertificatePayload;
-  status: string;
-  generatedAt: string;
-  expiresAt: string;
-  hash: string;
-  type: string;
-}
 
 // Standard certificate for a signature - legacy support
 
@@ -246,11 +215,6 @@ async function generateDocumentCertificate(signatureRequestId: string): Promise<
 }
 
 // Enhanced certificate for a document
-async function generateEnhancedDocumentCert(documentId: string): Promise<EnhancedDocumentCertificateResult> {
-  const enhancedCert = new EnhancedCertificate();
-  return enhancedCert.generateEnhancedDocumentCertificate(documentId);
-}
-
 // Standard certificate verification
 async function verifyCertificate(certificateId: string): Promise<CertificateVerificationResult> {
   // Get certificate from database
@@ -415,7 +379,7 @@ async function handler(req: Request): Promise<Response> {
     const endpoint = path[path.length - 1];
 
     // Check authentication for certain endpoints
-    if (endpoint !== 'verify' && endpoint !== 'get') {
+    if (endpoint !== 'verify') {
       const authHeader = req.headers.get('Authorization');
       if (!authHeader) {
         return new Response(
@@ -436,8 +400,6 @@ async function handler(req: Request): Promise<Response> {
 
     // Handle different endpoints
     switch (endpoint) {
-      
-      
       case 'document': {
         // Implement rate limiting
         const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
@@ -445,26 +407,25 @@ async function handler(req: Request): Promise<Response> {
           return sendRateLimitResponse(rateLimitResult);
         }
 
-        // API field name is documentId; the value is the signature request id (issue #48).
-        const { documentId: signatureRequestId, certificateType = 'standard' } = await req.json();
+        // API field name is documentId; the value is the signature request id
+        // (issue #48). Issue #50 item 4: the old `certificateType ===
+        // 'enhanced'` branch was unreachable — complete-signature is the only
+        // caller and never sends certificateType — so it is deleted along
+        // with its broken helper (item 3). The old guard also referenced an
+        // undeclared `documentId` (the value was destructured into
+        // signatureRequestId), a ReferenceError on every call.
+        const { documentId } = await req.json();
         if (!documentId) {
           throw new Error('documentId is required');
         }
 
-
-        let result;
-        if (certificateType === 'enhanced') {
-          result = await generateEnhancedDocumentCert(documentId);
-        } else {
-          result = await generateDocumentCertificate(signatureRequestId);
-        }
+        const result = await generateDocumentCertificate(documentId);
         return new Response(
           JSON.stringify(result),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
-      
       case 'verify': {
         const { certificateId } = await req.json();
         if (!certificateId) {
@@ -477,9 +438,6 @@ async function handler(req: Request): Promise<Response> {
         );
       }
 
-      
-      
-      
       case 'health': {
         return new Response(
           JSON.stringify({

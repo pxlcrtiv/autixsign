@@ -92,7 +92,12 @@ DROP POLICY IF EXISTS "Users can view their own signature requests" ON public.si
 CREATE POLICY "Users can view their own signature requests"
   ON public.signature_requests FOR SELECT
   USING (auth.uid() = sender_id OR auth.uid() IN (
-    SELECT user_id FROM public.signature_recipients WHERE signature_request_id = id
+    -- qualification is load-bearing: bare `id` resolves to
+    -- signature_recipients.id (innermost scope), which made this disjunct
+    -- never match and blocked recipients from their own requests (found by
+    -- issue #50's certificates assertions).
+    SELECT user_id FROM public.signature_recipients
+    WHERE signature_request_id = signature_requests.id
   ));
 
 DROP POLICY IF EXISTS "Users can create signature requests" ON public.signature_requests;

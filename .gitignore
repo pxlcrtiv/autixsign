@@ -34,3 +34,6 @@ dist-ssr
 # e2e artifacts
 test-results/
 playwright-report/
+
+# supabase CLI local state
+supabase/.temp/
