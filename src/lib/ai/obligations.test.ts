@@ -31,13 +31,24 @@ describe('extractObligations', () => {
     expect(notice).toBeDefined();
   });
 
+  it('captures the party nearest the obligation, preferring one named inside the clause (ticket 0010)', () => {
+    const text = `Alice (Landlord) shall maintain the roof.
+Bob (Tenant) must pay rent by 1 March 2027.`;
+    const obs = extractObligations(text);
+    const roof = obs.find(o => /maintain the roof/.test(o.action));
+    expect(roof?.party).toBe('Alice (Landlord)');
+    const rent = obs.find(o => /pay rent/.test(o.action));
+    expect(rent?.party).toBe('Bob (Tenant)');
+    expect(rent?.deadline).toBeDefined();
+  });
+
   it('returns empty array for empty input', () => {
     expect(extractObligations('')).toEqual([]);
     expect(extractObligations('   ')).toEqual([]);
   });
 
-  it('stress: 300 random samples never throw and stay deterministic', () => {
-    for (let i = 0; i < 300; i++) {
+  it('stress: 500 random samples never throw and stay deterministic', () => {
+    for (let i = 0; i < 500; i++) {
       const text = `Party ${i} shall pay ${i} naira by next week. Party ${i} must report monthly.`;
       const a = JSON.stringify(extractObligations(text));
       const b = JSON.stringify(extractObligations(text));

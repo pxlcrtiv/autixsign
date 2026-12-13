@@ -3,7 +3,8 @@ import { diffContracts } from './contractDiff';
 
 const BEFORE = `1. The Tenant shall pay rent of 500000 Naira monthly.
 2. The Landlord may enter the premises with notice.
-3. The agreement ends on 1 January 2027.`;
+3. The agreement ends on 1 January 2027.
+4. Subletting requires the Landlord's written consent.`;
 
 const AFTER = `1. The Tenant shall pay rent of 550000 Naira monthly.
 2. The Landlord may enter the premises with 24 hours notice.
@@ -20,6 +21,22 @@ describe('diffContracts (redline)', () => {
     // Swap before/after to view deletions from the other side
     const d = diffContracts(AFTER, BEFORE);
     expect(d.removed.some(c => /Pets are not allowed/.test(c))).toBe(true);
+  });
+
+  it('detects clause D removal in the forward direction (ticket 0009 fixture)', () => {
+    const d = diffContracts(BEFORE, AFTER);
+    expect(d.removed.some(c => /Subletting requires/.test(c))).toBe(true);
+    expect(d.added.some(c => /Subletting requires/.test(c))).toBe(false);
+  });
+
+  it('never double-counts an edited clause as both removed and changed', () => {
+    const d = diffContracts(BEFORE, AFTER);
+    for (const ch of d.changed) {
+      expect(d.removed).not.toContain(ch.before);
+      expect(d.added).not.toContain(ch.after);
+    }
+    // The edited rent clause is changed, not removed.
+    expect(d.removed.some(c => /rent/.test(c))).toBe(false);
   });
 
   it('detects changed clauses (same slot, different text)', () => {

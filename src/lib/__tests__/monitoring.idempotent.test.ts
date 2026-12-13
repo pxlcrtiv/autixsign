@@ -1,11 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Stub a minimal DOM so the module under test can register listeners.
+type Listener = (event?: unknown) => void;
+
+type StubWindow = {
+  location: { pathname: string; protocol: string; hostname: string };
+  addEventListener: (type: string, fn: Listener) => void;
+  removeEventListener: (type: string, fn?: Listener) => void;
+};
+
 function makeWindow() {
-  const listeners: Record<string, Function[]> = {};
-  const win: any = {
+  const listeners: Record<string, Listener[]> = {};
+  const win: StubWindow = {
     location: { pathname: '/test', protocol: 'https:', hostname: 'localhost' },
-    addEventListener: (type: string, fn: Function) => {
+    addEventListener: (type, fn) => {
       (listeners[type] ||= []).push(fn);
     },
     removeEventListener: () => {},
@@ -14,7 +22,7 @@ function makeWindow() {
 }
 
 describe('monitoring listener idempotency', () => {
-  let win: any, listeners: Record<string, Function[]>;
+  let win: StubWindow, listeners: Record<string, Listener[]>;
 
   beforeEach(() => {
     const m = makeWindow();

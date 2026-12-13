@@ -44,7 +44,9 @@ export interface ObligationSummary {
 }
 
 export interface AnalyzeOptions {
-  enrich?: (partial: ObligationSummary) => Promise<Partial<ObligationSummary>>;
+  // Sync seam: merge heuristic output with hook additions. Async LLM
+  // enrichment goes through analyzeAgreementAsync.
+  enrich?: (partial: ObligationSummary) => Partial<ObligationSummary>;
 }
 
 // --- currency symbols / codes -> ISO
@@ -74,6 +76,11 @@ const PARTY_RE =
 const ABSOLUTE_DATE_RE =
   /\b(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})\b/i;
 
+// Relative ("within 30 days", "next month") — carried as raw text because
+// there is no anchor date to resolve them against.
+const RELATIVE_DATE_RE =
+  /\b((?:within|in)\s+\d+\s+(?:days?|weeks?|months?|years?)|(?:next|this)\s+(?:week|month|year)|(?:end of|beginning of)\s+(?:the\s+)?(?:week|month|year))\b/i;
+
 const AMOUNT_RE =
   /(?:₦|NGN|NGN|USD|\$|\bUSD\b|\bNGN\b|€|EUR|\bEUR\b|£|GBP|\bGBP\b)\s?([\d,]+(?:\.\d{2})?)/gi;
 
@@ -101,7 +108,7 @@ function extractAmounts(text: string): Amount[] {
     const full = m[0];
     const digits = m[1];
     if (!digits) continue;
-    const prefix = full.replace(/[\d,\.\s]/g, '').trim() || '$';
+    const prefix = full.replace(/[\d,.\s]/g, '').trim() || '$';
     const value = parseFloat(digits.replace(/,/g, ''));
     if (Number.isFinite(value)) {
       out.push({ value, currency: toCurrency(prefix), raw: full.trim() });
@@ -118,9 +125,9 @@ function extractDates(text: string): DateRef[] {
     const raw = m[1];
     if (!raw) continue;
     const parts = raw.split(/\s+/);
-    const day = parseInt(parts[0], 10);
-    const month = MONTHS[parts[1].toLowerCase()];
-    const year = parseInt(parts[2], 10);
+    const day = parseInt(parts[0] ?? '', 10);
+    const month = MONTHS[(parts[1] ?? '').toLowerCase()];
+    const year = parseInt(parts[2] ?? '', 10);
     let iso: string | undefined;
     if (month) {
       const d = new Date(Date.UTC(year, month - 1, day));
@@ -130,6 +137,12 @@ function extractDates(text: string): DateRef[] {
     }
     out.push({ raw, iso });
   }
+  const rre = new RegExp(RELATIVE_DATE_RE.source, 'gi');
+  let rm: RegExpExecArray | null;
+  while ((rm = rre.exec(text)) !== null) {
+    const raw = rm[1];
+    if (raw) out.push({ raw });
+  }
   return out;
 }
 
@@ -137,8 +150,8 @@ function extractParties(text: string): string[] {
   const out: string[] = [];
   const m = PARTY_RE.exec(text);
   if (m) {
-    out.push(`${m[1].trim()} (${m[2].trim()})`);
-    out.push(`${m[3].trim()} (${m[4].trim()})`);
+    out.push(`${(m[1] ?? '').trim()} (${(m[2] ?? '').trim()})`);
+    out.push(`${(m[3] ?? '').trim()} (${(m[4] ?? '').trim()})`);
   }
   return out;
 }
@@ -184,12 +197,11 @@ export function analyzeAgreement(
   };
   base.summary = buildSummary(base);
 
-  // Synchronous return; if an enrich hook is provided, run it and merge.
-  // (Awaiting is the caller's option — we keep analyzeAgreement sync but
-  // expose an async variant below for LLM enrichment.)
+  // Live enrich seam: a sync hook merges its additions over the heuristic
+  // base. (Awaiting an LLM is the caller's option — analyzeAgreementAsync
+  // below handles async enrichment.)
   if (opts?.enrich) {
-    // Fire-and-return base now; async enrichment is consumed via analyzeAgreementAsync.
-    // This keeps the sync path dependency-free for tests/builds.
+    return { ...base, ...opts.enrich(base), enriched: true };
   }
   return base;
 }

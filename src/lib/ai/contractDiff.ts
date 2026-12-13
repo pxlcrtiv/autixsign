@@ -20,7 +20,7 @@ function splitClauses(text: string): string[] {
   const safe = typeof text === 'string' ? text : '';
   // First split on double-newlines / numbered prefixes.
   const blocks = safe
-    .split(/\n\s*\n|(?=^\s*\d+[\.\)]\s)/m)
+    .split(/\n\s*\n|(?=^\s*\d+[.)]\s)/m)
     .map(b => b.trim())
     .filter(Boolean);
   const out: string[] = [];
@@ -40,7 +40,7 @@ function normalize(clause: string): string {
   return clause
     .toLowerCase()
     .replace(/\s+/g, ' ')
-    .replace(/[.,;:(){}\[\]"'`]/g, '')
+    .replace(/[.,;:(){}[\]"'`]/g, '')
     .trim();
 }
 
@@ -68,18 +68,20 @@ export function diffContracts(before: string, after: string): ClauseDiff {
   // Removed = in before, not in after
   const afterSet = new Set(afterNorm);
   beforeClauses.forEach((c, i) => {
-    if (!afterSet.has(beforeNorm[i])) removed.push(c);
+    if (!afterSet.has(beforeNorm[i] ?? '')) removed.push(c);
   });
 
   // Added = in after, not in before
   const beforeSet = new Set(beforeNorm);
   afterClauses.forEach((c, i) => {
-    if (!beforeSet.has(afterNorm[i])) added.push(c);
+    if (!beforeSet.has(afterNorm[i] ?? '')) added.push(c);
   });
 
   // Changed = same normalized slot missing in opposite set but high overlap
-  // between a removed and an added clause.
-  removed.forEach(r => {
+  // between a removed and an added clause. A paired clause must leave BOTH
+  // lists — otherwise an edited clause is double-counted as removed + changed.
+  const pairedRemoved = new Set<number>();
+  removed.forEach((r, ri) => {
     let best: { after: string; score: number } | null = null;
     for (const a of added) {
       const s = tokenOverlap(r, a);
@@ -87,11 +89,11 @@ export function diffContracts(before: string, after: string): ClauseDiff {
     }
     if (best) {
       changed.push({ before: r, after: best.after });
-      // avoid double counting
       const idx = added.indexOf(best.after);
       if (idx >= 0) added.splice(idx, 1);
+      pairedRemoved.add(ri);
     }
   });
 
-  return { added, removed, changed };
+  return { added, removed: removed.filter((_, i) => !pairedRemoved.has(i)), changed };
 }

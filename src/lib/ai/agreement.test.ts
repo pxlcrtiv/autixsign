@@ -26,6 +26,14 @@ describe('analyzeAgreement', () => {
     expect(r.dates).toContain('12 March 2026');
   });
 
+  it('extracts relative dates (ticket 0008: absolute + relative)', () => {
+    const r = analyzeAgreement(
+      'Payment is due within 30 days of signing. Renewal happens next month.'
+    );
+    expect(r.dates).toContain('within 30 days');
+    expect(r.dates).toContain('next month');
+  });
+
   it('extracts monetary amounts in multiple currencies', () => {
     const r = analyzeAgreement(SAMPLE);
     const amounts = r.amounts.map(a => `${a.currency}${a.value}`);
@@ -54,10 +62,23 @@ describe('analyzeAgreement', () => {
     expect(r.amounts).toEqual([]);
   });
 
-  it('supports an optional enrich hook without breaking', () => {
+  it('merges a sync enrich hook into the result (live seam, not a no-op)', () => {
     const r = analyzeAgreement(SAMPLE, {
-      enrich: async (partial) => ({ ...partial, enriched: true })
+      enrich: (partial) => ({
+        summary: `${partial.summary} [enriched]`,
+        riskFlags: [...partial.riskFlags, { type: 'termination', snippet: 'hook' }],
+      }),
     });
-    expect(r).toBeDefined();
+    expect(r.enriched).toBe(true);
+    expect(r.summary).toContain('[enriched]');
+    expect(r.riskFlags.some(f => f.snippet === 'hook')).toBe(true);
+    // Base heuristic output survives the merge.
+    expect(r.dates).toContain('12 March 2026');
+  });
+
+  it('returns the plain heuristic result when no enrich hook is given', () => {
+    const r = analyzeAgreement(SAMPLE);
+    expect(r.enriched).toBeUndefined();
+    expect(r.summary).not.toContain('[enriched]');
   });
 });

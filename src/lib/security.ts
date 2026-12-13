@@ -360,15 +360,10 @@ export function generateBackupCodes(count: number = 10): string[] {
  * Enforced by both `checkPasswordStrength` (client meter) and `passwordSchema`
  * (Zod gate in validation.ts).
  */
-export const PASSWORD_POLICY = {
-  minLength: 8,
-  maxLength: 128,
-  requireUppercase: true,
-  requireLowercase: true,
-  requireNumber: true,
-  requireSpecial: true,
-  specialChars: '!@#$%^&*()_+-=[]{}|;:,.<>?/~`',
-} as const;
+// Single source of truth lives in ./policy (ADR-0001); re-exported here for
+// existing consumers of this module.
+export { PASSWORD_POLICY } from './policy';
+import { PASSWORD_POLICY } from './policy';
 
 /**
  * Check password strength

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
 import {
   sanitizeInput,
   sanitizeHtml,
@@ -32,7 +33,7 @@ const ADVERSARIAL = [
 describe('Stress: input sanitization', () => {
   it('never throws and never leaks script/event handlers across 10k adversarial inputs', () => {
     for (let i = 0; i < 10000; i++) {
-      const payload = ADVERSARIAL[i % ADVERSARIAL.length] + i;
+      const payload = (ADVERSARIAL[i % ADVERSARIAL.length] ?? '') + i;
       const out = sanitizeInput(payload);
       expect(() => out).not.toThrow();
       expect(out.toLowerCase()).not.toContain('<script');
@@ -81,7 +82,7 @@ describe('Stress: validation schemas', () => {
   });
 
   it('validateForm returns consistent shape for valid and invalid data', () => {
-    const schema = require('zod').z.object({ email: emailSchema, password: passwordSchema });
+    const schema = z.object({ email: emailSchema, password: passwordSchema });
     for (let i = 0; i < 5000; i++) {
       const good = validateForm({ email: 'a@b.com', password: 'Str0ngP@ss' }, schema);
       expect(good.success).toBe(true);

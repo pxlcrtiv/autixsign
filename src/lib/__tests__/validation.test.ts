@@ -104,6 +104,13 @@ describe('Validation Module', () => {
       expect(() => passwordSchema.parse('Str0ngP@ss')).not.toThrow();
     });
 
+    it('rejects non-allowlisted special characters (ADR 0001: gate matches meter)', () => {
+      // `§` is non-alphanumeric but NOT in PASSWORD_POLICY.specialChars —
+      // the old regex accepted it while the strength meter rejected it.
+      expect(() => passwordSchema.parse('Str0ngP\u00a7ss')).toThrow();
+      expect(() => passwordSchema.parse('Str0ngP@ss')).not.toThrow();
+    });
+
     it('should enforce maximum length', () => {
       const longPassword = 'A' + 'a'.repeat(126) + '1!';
       expect(() => passwordSchema.parse(longPassword)).toThrow();

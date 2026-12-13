@@ -12,8 +12,6 @@ export interface RiskScoreResult {
   reasons: string[]; // one entry per flag: "<type>: <snippet>"
 }
 
-// Per-flag contribution to the unclamped risk total.
-const SEVERE: RiskType[] = ['indemnification', 'liability-limit', 'penalty'];
 const WEIGHTS: Record<RiskType, number> = {
   indemnification: 30,
   'liability-limit': 25,
@@ -50,6 +48,3 @@ export function scoreRisk(flags: RiskFlag[]): RiskScoreResult {
 
   return { score, reasons };
 }
-
-// Re-export so callers can treat severe vs soft set consistently.
-export { SEVERE };

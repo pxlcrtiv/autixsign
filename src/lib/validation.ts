@@ -1,5 +1,6 @@
 // Form validation and sanitization utilities
 import { z } from 'zod';
+import { PASSWORD_POLICY } from './policy';
 
 /**
  * Deterministic, dependency-free HTML sanitizer.
@@ -59,7 +60,7 @@ function sanitizeHtmlAttributes(html: string): string {
       const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>"']+))/g;
       let am: RegExpExecArray | null;
       while ((am = attrRe.exec(attrsRaw)) !== null) {
-        const name = am[1].toLowerCase();
+        const name = (am[1] ?? '').toLowerCase();
         const value = am[3] ?? am[4] ?? am[5] ?? '';
         if (DANGEROUS_ATTRS.test(name)) {
           // Only allow safe protocols for href/src; strip everything else.
@@ -116,15 +117,30 @@ export const emailSchema = z
   .email({ message: 'Invalid email format' })
   .transform(sanitizeEmail);
 
+// ADR-0001: the gate and the strength meter derive from one PASSWORD_POLICY.
+// The old `/[^A-Za-z0-9]/` accepted ANY non-alphanumeric (e.g. `§`) that the
+// meter's allowlist rejects — both now use the same character set.
+const escapeCharClass = (s: string): string => s.replace(/[\\^\-\]]/g, '\\$&');
+
+const passwordComplexityRules: string[] = [];
+if (PASSWORD_POLICY.requireLowercase) passwordComplexityRules.push('(?=.*[a-z])');
+if (PASSWORD_POLICY.requireUppercase) passwordComplexityRules.push('(?=.*[A-Z])');
+if (PASSWORD_POLICY.requireNumber) passwordComplexityRules.push('(?=.*\\d)');
+if (PASSWORD_POLICY.requireSpecial) {
+  passwordComplexityRules.push(`(?=.*[${escapeCharClass(PASSWORD_POLICY.specialChars)}])`);
+}
+
 export const passwordSchema = z
   .string()
-  .min(8, { message: 'Password must be at least 8 characters' })
-  .max(128, { message: 'Password must be less than 128 characters' })
-  .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
-    message: 'Password must contain at least one uppercase letter, one lowercase letter, and one number'
+  .min(PASSWORD_POLICY.minLength, {
+    message: `Password must be at least ${PASSWORD_POLICY.minLength} characters`,
   })
-  .regex(/[^A-Za-z0-9]/, {
-    message: 'Password must contain at least one special character'
+  .max(PASSWORD_POLICY.maxLength, {
+    message: `Password must be less than ${PASSWORD_POLICY.maxLength} characters`,
+  })
+  .regex(new RegExp(passwordComplexityRules.join('')), {
+    message:
+      'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character',
   });
 
 export const nameSchema = z
