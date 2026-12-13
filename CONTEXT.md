@@ -43,7 +43,7 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 
 - Upload → send → sign via token link → complete, including per-request watermarks (#20), completion emails to every party (#21), audit logs, certificates, templates
 - Expiration reminders: nudge policy unit-tested and scheduled daily via pg_cron (#22 — needs the one-time Vault seed documented in its migration)
-- RLS hardening + token-validated signing RPCs (#17), shared edge-function CORS (#18) and one framework/auth preamble (#19)
+- RLS hardening + token-validated signing RPCs (#17), shared edge-function CORS (#18), one framework/auth preamble (#19), and anonymous document preview through a token-validated signed URL (#42)
 - Paystack billing and subscriptions; admin dashboards (users, documents, analytics, audit trail); user dashboard with filters, certificates, preview
 - 171 unit tests + the RLS harness run in CI on every PR to `main`
 
@@ -54,7 +54,6 @@ Coverage note: the pure-logic core and the security policies are what the tests 
 - Completion PDF assembly — `process-pdf` has zero callers (#33)
 - Agreement-intelligence library has no UI (#37)
 - Audit-trail PDF and `get-latest-signing-token` were never wired to any caller — kept until someone owns the UI decision (#41)
-- Anonymous signer document preview falls back to "not available" (#42)
 - Post-split refactors: oversized controller hooks, missing hook tests, duplicated CertificateModal (#39)
 - Playwright e2e specs exist but are not runnable (no config/dependency, needs live credentials)
 
