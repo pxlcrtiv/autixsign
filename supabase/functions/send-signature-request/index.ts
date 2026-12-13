@@ -1,16 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { checkRateLimit, sendRateLimitResponse, validateRequestSize } from "../_shared/rateLimiter.ts";
+import { corsHeaders } from "../_shared/cors.ts";
 
 // Initialize environment variables
 const SUPABASE_URL = process.env.SUPABASE_URL!;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY!;
 const RESEND_API_KEY = process.env.RESEND_API_KEY!;
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
 
 // Maximum recipients per request
 const MAX_RECIPIENTS = 50;

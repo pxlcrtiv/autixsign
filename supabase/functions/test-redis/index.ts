@@ -1,12 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Redis } from 'https://deno.land/x/upstash_redis@v1.19.3/mod.ts';
+import { corsHeadersWithMethods as corsHeaders } from "../_shared/cors.ts";
 
-// CORS headers
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
-};
 
 // Main handler function
 const handler = async (req: Request) => {
