@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from "@/hooks/use-toast";
-import { documentLimitFor } from "@/lib/planLimits";
+import { subscriptionProgress } from "@/lib/subscriptionProgress";
 import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
 import { downloadUrl } from '@/lib/download';
 import { getErrorMessage } from '@/lib/errorHandler';
@@ -464,8 +464,7 @@ export const useDashboardData = () => {
 
   const getSubscriptionProgress = () => {
     if (!profile) return 0;
-    const maxDocuments = documentLimitFor(profile.subscription_status);
-    return Math.min((documents.length / maxDocuments) * 100, 100);
+    return subscriptionProgress(documents.length, profile.subscription_status);
   };
 
   const getDocumentPreviewUrl = (doc: Document): string => {

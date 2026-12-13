@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
+import { computeAdminStats } from '@/lib/adminStats';
 import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
 import { downloadUrl } from '@/lib/download';
 import {
@@ -207,16 +208,8 @@ export const useAdminData = () => {
       setUsers(usersData || []);
       setDocuments(documentsWithCertType as AdminDocument[]);
 
-      // Calculate stats
-      const activeSubscriptions = usersData?.filter(u => u.subscription_status !== 'free').length || 0;
-      const monthlyRevenue = activeSubscriptions * 40; // Simplified calculation
-
-      setStats({
-        totalUsers: usersData?.length || 0,
-        totalDocuments: documentsWithCertType.length,
-        activeSubscriptions,
-        monthlyRevenue
-      });
+      // Calculate stats (pure, unit-tested — ticket #39 item 2)
+      setStats(computeAdminStats(usersData, documentsWithCertType));
 
       // Get signature request IDs for filtering
       const { data: requestsData } = await supabase
