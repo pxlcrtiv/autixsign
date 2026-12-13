@@ -161,12 +161,12 @@ async function generateLegalTimestamp(documentId?: string, signatureId?: string)
   if (documentId) {
     const { data: document } = await supabaseClient
       .from('documents')
-      .select('file_path, original_document_url')
+      .select('file_path')
       .eq('id', documentId)
       .single();
     
     if (document) {
-      referenceData = `${documentId}:${document.file_path}:${document.original_document_url}`;
+      referenceData = `${documentId}:${document.file_path}`;
       type = 'document';
     }
   } else if (signatureId) {
@@ -248,7 +248,7 @@ async function verifyLegalTimestamp(timestampId: string) {
     let referenceData = '';
     
     if (timestamp.document_id && timestamp.documents) {
-      referenceData = `${timestamp.document_id}:${timestamp.documents.file_path}:${timestamp.documents.original_document_url}`;
+      referenceData = `${timestamp.document_id}:${timestamp.documents.file_path}`;
     } else if (timestamp.signature_id && timestamp.signatures) {
       referenceData = `${timestamp.signature_id}:${timestamp.signatures.signature_data}:${timestamp.signatures.document_id}:${timestamp.signatures.signer_email}`;
     }
