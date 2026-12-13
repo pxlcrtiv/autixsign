@@ -9,7 +9,7 @@ import { UsersTab } from '@/components/admin/UsersTab';
 import { DocumentsTab } from '@/components/admin/DocumentsTab';
 import { AuditTrailTab } from '@/components/admin/AuditTrailTab';
 import { AnalyticsTab } from '@/components/admin/AnalyticsTab';
-import { CertificateModal } from '@/components/admin/CertificateModal';
+import { CertificateModal } from '@/components/certificate/CertificateModal';
 
 const AdminDashboard = () => {
   const controller = useAdminData();
@@ -161,7 +161,11 @@ const AdminDashboard = () => {
         </Dialog>
 
         {/* Certificate Modal */}
-        <CertificateModal controller={controller} />
+        <CertificateModal
+        controller={controller}
+        description="View detailed information about the document certificate"
+        showExtendedDetails
+      />
       </div>
     </div>
   );

@@ -7,7 +7,7 @@ import { Plus, Download, FileDown, CheckCircle, FileText, Upload, ChevronLeft, C
 import { Link } from "react-router-dom";
 import { documentStatusColor } from "@/lib/statusPresentation";
 import type { DashboardController } from '@/hooks/useDashboardData';
-import CertificateModal from './CertificateModal';
+import { CertificateModal } from '@/components/certificate/CertificateModal';
 import DocumentPreviewModal from './DocumentPreviewModal';
 
 const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
@@ -196,7 +196,10 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
               </div>
 
       <DocumentPreviewModal controller={controller} />
-      <CertificateModal controller={controller} />
+      <CertificateModal
+        controller={controller}
+        description="View detailed information about your document certificate"
+      />
     </>
   );
 };
