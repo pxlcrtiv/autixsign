@@ -10,11 +10,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/errorHandler";
+import type { Database } from "@/integrations/supabase/types";
 import PDFViewer from "@/components/PDFViewer";
-import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Clock, Calendar, Send, Mail, HelpCircle, FileSignature, FileText, Lock, Edit3, Eye } from "lucide-react";
+import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Send, Mail, HelpCircle, FileSignature, FileText, Lock, Edit3, Eye } from "lucide-react";
 
 interface Recipient {
   id: string;
@@ -22,6 +23,8 @@ interface Recipient {
   email: string;
   role: "signer" | "approver" | "cc";
 }
+
+type DocumentRow = Database['public']['Tables']['documents']['Row'];
 
 interface PDFField {
   id: string;
@@ -37,7 +40,7 @@ interface PDFField {
 export default function SendDocument() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [documents, setDocuments] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<DocumentRow[]>([]);
   const [selectedDocument, setSelectedDocument] = useState("");
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -48,7 +51,7 @@ export default function SendDocument() {
   const [sending, setSending] = useState(false);
   const [emailErrors, setEmailErrors] = useState<Record<number, boolean>>({});
   const [showEmailHints, setShowEmailHints] = useState(false);
-  const [documentInfo, setDocumentInfo] = useState<any>(null);
+  const [documentInfo, setDocumentInfo] = useState<DocumentRow | null | undefined>(null);
   const [watermarkEnabled, setWatermarkEnabled] = useState<boolean>(false);
   const [watermarkText, setWatermarkText] = useState<string>('Confidential - Draft');
   const [pdfFields, setPdfFields] = useState<PDFField[]>([]);
@@ -126,14 +129,17 @@ export default function SendDocument() {
   };
 
   const updateRecipient = (index: number, field: keyof Recipient, value: string) => {
+    const existing = recipients[index];
+    if (!existing) return;
+
     const updated = [...recipients];
-    updated[index] = { ...updated[index], [field]: value };
+    updated[index] = { ...existing, [field]: value };
     setRecipients(updated);
 
     // Validate email if that's the field being updated
     if (field === 'email') {
       const errors = { ...emailErrors };
-      errors[index] = value && !isValidEmail(value);
+      errors[index] = Boolean(value) && !isValidEmail(value);
       setEmailErrors(errors);
     }
   };
@@ -143,7 +149,11 @@ export default function SendDocument() {
     if (index <= 0) return;
     
     const updated = [...recipients];
-    [updated[index], updated[index - 1]] = [updated[index - 1], updated[index]];
+    const current = updated[index];
+    const previous = updated[index - 1];
+    if (!current || !previous) return;
+
+    [updated[index], updated[index - 1]] = [previous, current];
     setRecipients(updated);
     
     // Revalidate emails after reordering
@@ -161,7 +171,11 @@ export default function SendDocument() {
     if (index >= recipients.length - 1) return;
     
     const updated = [...recipients];
-    [updated[index], updated[index + 1]] = [updated[index + 1], updated[index]];
+    const current = updated[index];
+    const next = updated[index + 1];
+    if (!current || !next) return;
+
+    [updated[index], updated[index + 1]] = [next, current];
     setRecipients(updated);
     
     // Revalidate emails after reordering
@@ -224,9 +238,9 @@ export default function SendDocument() {
 
     try {
       // Show processing toast
-      const processingToast = toast("Processing your signature request...", { duration: 0 });
+      toast("Processing your signature request...", { duration: 0 });
 
-      const { data, error } = await supabase.functions.invoke("send-signature-request", {
+      const { error } = await supabase.functions.invoke("send-signature-request", {
         body: {
           documentId: selectedDocument,
           title,
@@ -252,10 +266,10 @@ export default function SendDocument() {
       setTimeout(() => {
         navigate("/dashboard");
       }, 1500);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error sending signature request:", error);
       toast.dismiss();
-      toast.error(error.message || "Failed to send signature request");
+      toast.error(getErrorMessage(error) || "Failed to send signature request");
     } finally {
       setSending(false);
     }

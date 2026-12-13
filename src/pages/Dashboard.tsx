@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/integrations/supabase/client';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { supabase } from './supabase';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,8 @@ import PDFViewer from '../components/PDFViewer';
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import Dock, { getDockItemIcon } from '../components/Dock';
+
+type DashboardTab = 'documents' | 'requests' | 'activity' | 'settings';
 
 interface UserProfile {
   id: string;
@@ -42,7 +44,7 @@ const Dashboard = () => {
   const { user, signOut } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'documents' | 'requests' | 'activity' | 'settings'>('documents');
+  const [activeTab, setActiveTab] = useState<DashboardTab>('documents');
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [totalDocuments, setTotalDocuments] = useState(0);
@@ -159,7 +161,7 @@ const Dashboard = () => {
       }
 
       // Transform signature requests data
-      const transformedRequests = requestsData.map((request: any) => ({
+      const transformedRequests = requestsData.map((request) => ({
         id: request.id,
         documentTitle: request.documents?.title || 'Unknown Document',
         status: request.status,
@@ -636,7 +638,7 @@ const Dashboard = () => {
               ...item,
               active: activeTab === item.id
             }))}
-            onItemClick={(itemId) => setActiveTab(itemId as any)} 
+            onItemClick={(itemId) => setActiveTab(itemId as DashboardTab)} 
           />
 
           <div className="mt-6">
@@ -833,7 +835,7 @@ const Dashboard = () => {
                           <div className="space-y-2">
                             <h4 className="text-sm font-medium text-foreground">Recipients</h4>
                             <div className="space-y-2">
-                              {request.recipients.map((recipient: any, index: number) => (
+                              {request.recipients.map((recipient, index) => (
                                 <div key={index} className="flex items-center justify-between">
                                   <span className="text-sm text-foreground">{recipient.name} ({recipient.email})</span>
                                   <Badge variant="outline" className={recipient.status === 'signed' ? 'bg-green-500 text-white' : 'bg-gray-500 text-white'}>
@@ -1083,6 +1085,7 @@ const Dashboard = () => {
               <PDFViewer
                 pdfUrl={getDocumentPreviewUrl(selectedDocument)}
                 fields={[]}
+                onFieldsUpdate={() => {}}
                 isEditing={false}
               />
             ) : (

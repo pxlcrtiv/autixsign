@@ -3,9 +3,24 @@ import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SignaturePad } from "@/components/SignaturePad";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/errorHandler";
 import { CheckCircle, FileText, Loader2 } from "lucide-react";
+
+// Shape returned by the nested `signature_recipients → signature_requests → documents` query.
+interface SigningRecipientData {
+  status: string;
+  signature_requests: {
+    title: string;
+    sender_id: string;
+    message: string | null;
+    documents: {
+      file_path: string;
+    };
+  };
+}
 
 export default function SigningPage() {
   const { token } = useParams<{ token: string }>();
@@ -13,7 +28,7 @@ export default function SigningPage() {
   const [loading, setLoading] = useState(true);
   const [signing, setSigning] = useState(false);
   const [completed, setCompleted] = useState(false);
-  const [recipientData, setRecipientData] = useState<any>(null);
+  const [recipientData, setRecipientData] = useState<SigningRecipientData | null>(null);
   const [documentUrl, setDocumentUrl] = useState("");
   const [showSignaturePad, setShowSignaturePad] = useState(false);
   const [declineDialogOpen, setDeclineDialogOpen] = useState(false);
@@ -56,7 +71,7 @@ export default function SigningPage() {
           setDocumentUrl(urlData.signedUrl);
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error fetching signing data:", error);
       toast.error("Invalid or expired signature request");
     } finally {
@@ -72,7 +87,7 @@ export default function SigningPage() {
     setSigning(true);
 
     try {
-      const { data, error } = await supabase.functions.invoke("complete-signature", {
+      const { error } = await supabase.functions.invoke("complete-signature", {
         body: {
           token,
           signatureData,
@@ -85,15 +100,19 @@ export default function SigningPage() {
       toast.success("Document signed successfully!");
       setCompleted(true);
       setShowSignaturePad(false);
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error signing document:", error);
-      toast.error(error.message || "Failed to sign document");
+      toast.error(getErrorMessage(error) || "Failed to sign document");
     } finally {
       setSigning(false);
     }
   };
 
   const handleDecline = async () => {
+    // The decline button is only rendered once `recipientData` was fetched,
+    // which requires a token in the URL.
+    if (!token) return;
+
     try {
       const { error } = await supabase
         .from("signature_recipients")
@@ -104,7 +123,7 @@ export default function SigningPage() {
 
       toast.success("Signature request declined");
       navigate("/");
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error declining:", error);
       toast.error("Failed to decline request");
     }

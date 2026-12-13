@@ -15,6 +15,13 @@ const corsHeaders = {
 // Maximum recipients per request
 const MAX_RECIPIENTS = 50;
 
+// Recipient entry provided in the request body
+interface RecipientInput {
+  email: string;
+  name?: string;
+  role?: string;
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -110,7 +117,7 @@ export default async (req) => {
 
     // Create recipients and send emails
     const resend = new Resend(RESEND_API_KEY);
-    const recipientPromises = recipients.map(async (recipient: any, index: number) => {
+    const recipientPromises = recipients.map(async (recipient: RecipientInput, index: number) => {
       const token = crypto.randomUUID();
 
       const { data: recipientData, error: recipientError } = await supabaseClient
@@ -166,7 +173,7 @@ export default async (req) => {
       user_id: user.id,
       action: "request_sent",
       details: {
-        recipients: recipients.map((r: any) => r.email),
+        recipients: recipients.map((r: RecipientInput) => r.email),
         title,
       },
     });
@@ -180,10 +187,14 @@ export default async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error in send-signature-request:", error);
+    const message =
+      typeof error === "object" && error !== null && "message" in error
+        ? error.message
+        : undefined;
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: message }),
       {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

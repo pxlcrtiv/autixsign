@@ -149,10 +149,14 @@ const handler = async (req: Request) => {
       JSON.stringify({ error: 'Not found' }),
       { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in get-audit-logs function:', error);
+    const message =
+      typeof error === 'object' && error !== null && 'message' in error
+        ? error.message
+        : undefined;
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: message }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
@@ -215,6 +219,22 @@ async function verifyUserAccessToSignatureRequest(signatureRequestId: string, au
   return false;
 }
 
+// Audit log row including the embedded user information selected below
+interface AuditLogRow {
+  id: string;
+  action: string;
+  entity_type: string | null;
+  entity_id: string | null;
+  created_at: string;
+  details: unknown;
+  ip_address: string | null;
+  user_agent: string | null;
+  users: {
+    full_name: string | null;
+    email: string | null;
+  } | null;
+}
+
 // Get all audit logs for a specific signature request with pagination
 async function getAuditLogsForRequest(signatureRequestId: string, page: number = 1, limit: number = 50) {
   try {
@@ -264,7 +284,7 @@ async function getAuditLogsForRequest(signatureRequestId: string, page: number =
     }
 
     // Format logs for better readability
-    const formattedLogs = logs.map((log: any) => ({
+    const formattedLogs = logs.map((log: AuditLogRow) => ({
       id: log.id,
       action: log.action,
       entityType: log.entity_type,
@@ -386,7 +406,7 @@ function formatDate(dateString: string): string {
 }
 
 // Get display user information
-function getDisplayUser(log: any): string {
+function getDisplayUser(log: AuditLogRow): string {
   if (log.users && log.users.full_name) {
     return log.users.full_name;
   } else if (log.users && log.users.email) {

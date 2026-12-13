@@ -28,8 +28,23 @@ const supabaseAdmin = createClient(
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
+// Request body accepted by this endpoint
+interface ResendSignatureRequestBody {
+  requestId: string;
+  recipientIds?: string[];
+}
+
+// Recipient row as selected from signature_recipients
+interface RecipientRow {
+  id: string;
+  email: string;
+  name: string | null;
+  status: string;
+  token: string | null;
+}
+
 // Validate request body
-const validateRequest = (request: any) => {
+const validateRequest = (request: ResendSignatureRequestBody) => {
   const { requestId, recipientIds } = request;
   if (!requestId) {
     return { valid: false, error: 'Missing required field: requestId' };
@@ -118,7 +133,7 @@ const resendSignatureRequest = async (requestId: string, userId: string, recipie
 
   // Generate new tokens and update recipients
   const updatedRecipients = await Promise.all(
-    recipients.map(async (recipient: any) => {
+    recipients.map(async (recipient: RecipientRow) => {
       const newToken = generateNewToken();
       const { error: updateError } = await supabaseAdmin
         .from('signature_recipients')
@@ -139,7 +154,7 @@ const resendSignatureRequest = async (requestId: string, userId: string, recipie
   );
 
   // Send emails to updated recipients
-  const emailPromises = updatedRecipients.map(async (recipient: any) => {
+  const emailPromises = updatedRecipients.map(async (recipient: RecipientRow) => {
     try {
       const signUrl = `${process.env.APP_URL || 'http://localhost:3000'}/sign/${recipient.token}`;
       

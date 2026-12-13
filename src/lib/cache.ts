@@ -1,5 +1,5 @@
 // Caching utilities for production
-import { QueryKey, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { QueryKey, QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { logger } from './logger';
 
 export interface CacheConfig {
@@ -18,13 +18,10 @@ export const useCachedQuery = <T>(
     queryKey,
     queryFn,
     staleTime: config?.staleTime || 5 * 60 * 1000, // 5 minutes default
-    cacheTime: config?.cacheTime || 10 * 60 * 1000, // 10 minutes default
+    gcTime: config?.cacheTime || 10 * 60 * 1000, // 10 minutes default
     enabled: config?.enabled !== false, // defaults to true
     retry: 2,
     retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000), // exponential backoff
-    onError: (error) => {
-      logger.error(`Query failed for key: ${String(queryKey)}`, error);
-    },
   });
 };
 
@@ -111,7 +108,7 @@ export const prefetchQuery = async <T>(
       queryKey,
       queryFn,
       staleTime: config?.staleTime || 5 * 60 * 1000,
-      cacheTime: config?.cacheTime || 10 * 60 * 1000,
+      gcTime: config?.cacheTime || 10 * 60 * 1000,
     });
   } catch (error) {
     logger.error(`Failed to prefetch query: ${String(queryKey)}`, error);

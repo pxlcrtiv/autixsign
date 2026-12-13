@@ -1,19 +1,19 @@
 import { useState, useEffect } from 'react';
 import { Link } from "react-router-dom";
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase } from './supabase';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CheckCircle, CreditCard, Clock, Star, Users, FileText, Download, Zap, Shield, RotateCcw } from "lucide-react";
+import { CheckCircle, CreditCard, FileText, Download, RotateCcw } from "lucide-react";
 import { useToast } from '@/hooks/use-toast';
-import { paystackService } from '@/services/paystack';
+import { getErrorMessage } from '@/lib/errorHandler';
+import { paystackService, type PaystackCallbackResponse } from '@/services/paystack';
 
 interface SubscriptionPlan {
   id: string;
   name: string;
-  description: string;
+  description: string | null;
   price: number; // Price in naira
   billing_period: 'monthly' | 'annual';
   document_limit: number;
@@ -27,7 +27,7 @@ interface PaymentTransaction {
   currency: string;
   status: 'pending' | 'completed' | 'failed' | 'refunded';
   created_at: string;
-  subscription_plan_id?: string;
+  subscription_plan_id: string | null;
 }
 
 const Billing = () => {
@@ -79,10 +79,10 @@ const Billing = () => {
       setPlans(plansData || []);
       setTransactions(transactionsData || []);
       setUserSubscription(profile?.subscription_status || 'free');
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Error loading billing data",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive"
       });
     } finally {
@@ -107,7 +107,7 @@ const Billing = () => {
       
       // Prepare payment data
       const paymentData = {
-        email: user.email,
+        email: user.email ?? '',
         amount: plan.price * 100, // Convert to kobo
         reference: reference,
         plan: plan.id, // Optional: if you're using Paystack plans
@@ -117,7 +117,7 @@ const Billing = () => {
           planId: plan.id,
           email: user.email
         },
-        callback: async (response: any) => {
+        callback: async (response: PaystackCallbackResponse) => {
           // Payment successful - update UI feedback
           toast({
             title: "Payment successful!",
@@ -140,10 +140,10 @@ const Billing = () => {
 
       // Initialize payment with Paystack
       paystackService.initializePayment(paymentData);
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Payment error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive"
       });
       setProcessingPayment(null);

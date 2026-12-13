@@ -10,9 +10,37 @@ export interface PaymentData {
   reference: string;
   plan?: string;
   currency?: string;
-  metadata?: Record<string, any>;
-  callback: (response: any) => void;
+  metadata?: Record<string, unknown>;
+  callback: (response: PaystackCallbackResponse) => void;
   onClose: () => void;
+}
+
+// Payload Paystack hands back to the inline-modal callback.
+export interface PaystackCallbackResponse {
+  reference: string;
+  [key: string]: unknown;
+}
+
+// Options accepted by `PaystackPop.setup(...)`.
+interface PaystackSetupOptions {
+  key: string;
+  email: string;
+  amount: number;
+  reference: string;
+  plan?: string;
+  currency: string;
+  metadata: Record<string, unknown>;
+  callback: (response: PaystackCallbackResponse) => void;
+  onClose: () => void;
+}
+
+interface PaystackInlineApi {
+  setup(options: PaystackSetupOptions): { openIframe: () => void };
+}
+
+// The Paystack script attaches `PaystackPop` to window when it loads.
+interface PaystackWindow extends Window {
+  PaystackPop?: PaystackInlineApi;
 }
 
 class PaystackService {
@@ -34,7 +62,7 @@ class PaystackService {
       // Load Paystack script if not already loaded
       this.loadPaystackScript(() => {
         // Initialize the Paystack inline modal
-        const handler = (window as any).PaystackPop.setup({
+        const handler = (window as PaystackWindow).PaystackPop!.setup({
           key: this.config.publicKey,
           email: paymentData.email,
           amount: paymentData.amount,
@@ -42,7 +70,7 @@ class PaystackService {
           plan: paymentData.plan,
           currency: paymentData.currency || 'NGN',
           metadata: paymentData.metadata || {},
-          callback: (response: any) => {
+          callback: (response: PaystackCallbackResponse) => {
             logger.info('Payment successful', { reference: response.reference });
             paymentData.callback(response);
           },
@@ -63,7 +91,7 @@ class PaystackService {
 
   private loadPaystackScript(callback: () => void): void {
     // Check if script is already loaded
-    if ((window as any).PaystackPop) {
+    if ((window as PaystackWindow).PaystackPop) {
       callback();
       return;
     }
