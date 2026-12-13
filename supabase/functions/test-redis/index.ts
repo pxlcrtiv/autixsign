@@ -1,13 +1,13 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Redis } from 'https://deno.land/x/upstash_redis@v1.19.3/mod.ts';
-import { corsHeadersWithMethods as corsHeaders } from "../_shared/cors.ts";
+import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 
 
 // Main handler function
 const handler = async (req: Request) => {
   // Handle OPTIONS request for CORS
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: corsPreflightHeaders });
   }
 
   try {
@@ -16,7 +16,7 @@ const handler = async (req: Request) => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return new Response(
         JSON.stringify({ error: 'Unauthorized' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 401, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -26,7 +26,7 @@ const handler = async (req: Request) => {
     if (!functionSecret || token !== functionSecret) {
       return new Response(
         JSON.stringify({ error: 'Invalid authentication' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 401, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -44,7 +44,7 @@ const handler = async (req: Request) => {
             error: 'Redis environment variables not configured',
             configured: false
           }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -83,7 +83,7 @@ const handler = async (req: Request) => {
             retrievedValue,
             testValue
           }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 200, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       } catch (error) {
         return new Response(
@@ -93,7 +93,7 @@ const handler = async (req: Request) => {
             configured: true,
             connected: false
           }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
     }
@@ -109,7 +109,7 @@ const handler = async (req: Request) => {
             success: false,
             error: 'Redis environment variables not configured'
           }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -169,7 +169,7 @@ const handler = async (req: Request) => {
             window,
             results
           }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 200, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       } catch (error) {
         return new Response(
@@ -177,7 +177,7 @@ const handler = async (req: Request) => {
             success: false,
             error: error.message
           }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
     }
@@ -190,13 +190,13 @@ const handler = async (req: Request) => {
           service: 'test-redis',
           version: '1.0.0'
         }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
     return new Response(
       JSON.stringify({ error: 'Not found' }),
-      { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 404, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
     console.error('Error in test-redis function:', error);
@@ -206,7 +206,7 @@ const handler = async (req: Request) => {
         : undefined;
     return new Response(
       JSON.stringify({ error: message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
     );
   }
 };

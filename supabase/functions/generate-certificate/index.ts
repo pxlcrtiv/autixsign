@@ -9,7 +9,11 @@ import type {
   EnhancedDocumentCertificateResult,
 } from './enhanced-certificate.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
-import { corsHeaders } from "../_shared/cors.ts";
+import { corsHeaders as baseCorsHeaders, securityHeaders } from "../_shared/cors.ts";
+
+// Every certificate response carries the CORS pair AND the hardening headers
+// its original local block bundled (restored after review caught the loss).
+const corsHeaders = { ...baseCorsHeaders, ...securityHeaders };
 
 
 // Create a Supabase client with the service role key

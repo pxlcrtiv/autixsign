@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
-import { corsHeadersWithMethods as corsHeaders } from "../_shared/cors.ts";
+import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 
 // Initialize Supabase client
 const supabaseClient = createClient(
@@ -17,7 +17,7 @@ const MAX_RECORDS_PER_REQUEST = 100;
 const handler = async (req: Request) => {
   // Handle OPTIONS requests for CORS
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: corsPreflightHeaders });
   }
 
   try {
@@ -29,7 +29,7 @@ const handler = async (req: Request) => {
       if (!authHeader) {
         return new Response(
           JSON.stringify({ error: 'Authorization header is required' }),
-          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 401, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -39,7 +39,7 @@ const handler = async (req: Request) => {
       if (!signatureRequestId) {
         return new Response(
           JSON.stringify({ error: 'signatureRequestId is required' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -52,7 +52,7 @@ const handler = async (req: Request) => {
       if (!hasAccess) {
         return new Response(
           JSON.stringify({ error: 'Unauthorized access to signature request' }),
-          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 403, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -62,7 +62,7 @@ const handler = async (req: Request) => {
       if (!user) {
         return new Response(
           JSON.stringify({ error: 'Unauthorized' }),
-          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 401, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -77,7 +77,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(logs),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -87,7 +87,7 @@ const handler = async (req: Request) => {
       if (!authHeader) {
         return new Response(
           JSON.stringify({ error: 'Authorization header is required' }),
-          { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 401, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -97,7 +97,7 @@ const handler = async (req: Request) => {
       if (!logId) {
         return new Response(
           JSON.stringify({ error: 'logId is required' }),
-          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -111,7 +111,7 @@ const handler = async (req: Request) => {
       if (logError || !log) {
         return new Response(
           JSON.stringify({ error: 'Log not found' }),
-          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 404, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -119,7 +119,7 @@ const handler = async (req: Request) => {
       if (!hasAccess) {
         return new Response(
           JSON.stringify({ error: 'Unauthorized access to audit log' }),
-          { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 403, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -128,7 +128,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(logDetail),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -136,13 +136,13 @@ const handler = async (req: Request) => {
     if (pathname === '/health') {
       return new Response(
         JSON.stringify({ status: 'ok' }),
-        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
     return new Response(
       JSON.stringify({ error: 'Not found' }),
-      { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 404, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
     console.error('Error in get-audit-logs function:', error);
@@ -152,7 +152,7 @@ const handler = async (req: Request) => {
         : undefined;
     return new Response(
       JSON.stringify({ error: message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
     );
   }
 };

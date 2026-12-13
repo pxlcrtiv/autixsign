@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
-import { corsHeadersWithMethods as corsHeaders } from "../_shared/cors.ts";
+import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 
 // Create a Supabase client
 const supabaseClient = createClient(
@@ -14,7 +14,7 @@ const supabaseClient = createClient(
 const handler = async (req: Request) => {
   // Handle OPTIONS request for CORS
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: corsPreflightHeaders });
   }
 
   try {
@@ -28,7 +28,7 @@ const handler = async (req: Request) => {
         JSON.stringify({ error: 'Unauthorized' }), 
         { 
           status: 401, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } 
         }
       );
     }
@@ -52,7 +52,7 @@ const handler = async (req: Request) => {
           errors: result.errors 
         }),
         { 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
           status: 200
         }
       );
@@ -62,7 +62,7 @@ const handler = async (req: Request) => {
       JSON.stringify({ error: 'Invalid action' }),
       { 
         status: 400, 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } 
       }
     );
   } catch (error) {
@@ -71,7 +71,7 @@ const handler = async (req: Request) => {
       JSON.stringify({ error: error.message }),
       { 
         status: 500, 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } 
       }
     );
   }
