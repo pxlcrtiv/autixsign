@@ -1,7 +1,7 @@
 # AutoSign - Complete DocuSign Implementation
 
 ## 🌟 Project Overview
-AutoSign is a feature-complete electronic signature platform built with modern web technologies. It enables users to securely send, sign, and manage documents online with a user-friendly interface and robust security features.
+AutoSign is an electronic-signature platform and an aspiring **DocuSign competitor** with an AI-native, beyond-PDF roadmap.
 
 ## 🚀 Getting Started
 
@@ -59,10 +59,12 @@ AutoSign is a feature-complete electronic signature platform built with modern w
 - **Signature Requests**: Send documents to multiple recipients
 - **Role Assignment**: Assign signer, approver, or CC roles
 - **Templates**: Create and use reusable document templates
+- **Document Watermarking**: Per-request watermarked copies; shared originals stay untouched
+- **Password Strength Meter**: Live signup feedback derived from the same policy that gates the form (ADR-0001)
 - **Audit Trails**: Complete history of all document activities
 - **Legal Compliance**: Timestamping and certificate generation
 - **User Management**: Role-based access control
-- **Notifications**: Email notifications for document status changes
+- **Notifications**: Email on send, on completion (all parties), and expiry reminders
 - **Billing & Payments**: Integrated Paystack payment gateway with subscription management
 - **Subscription Management**: Full subscription lifecycle with cancellation, renewal, and plan switching
 
@@ -75,9 +77,7 @@ AutoSign is a feature-complete electronic signature platform built with modern w
 - **Secure Storage**: Encrypted document storage with access controls
 
 ## 🚧 Development Status
-The project is currently in the final stages of development, with all core functionality implemented. Remaining tasks focus on advanced features, accessibility improvements, and thorough testing before production deployment.
-
-For detailed information on completed features and remaining work, see `CONTEXT.md` and the open GitHub issues.
+The core signing flow works end to end and is covered by unit tests and an RLS security harness that run in CI on every pull request to `main`. Known gaps and deliberately deferred work (completion PDF assembly, the AI analysis UI, anonymous document preview) are listed with reasons in `CONTEXT.md` and tracked as GitHub issues — check those, not this paragraph, for the truth about any specific feature.
 
 ## 🤝 Contributing
 Contributions to AutoSign are welcome. Please check the open GitHub issues for areas where help is needed.
@@ -95,4 +95,4 @@ For questions or support, please contact the development team.
 
 ---
 
-Last Updated: 2025-10-24
+Last Updated: 2026-12-13
