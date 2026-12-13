@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIP, sendRateLimitResponse } from "../_shared/r
 import { corsHeaders } from "../_shared/cors.ts";
 import { Resend } from "resend";
 import { buildCompletionEmails, sendCompletionEmails } from "../_shared/completionEmail.ts";
+import { callEdgeFunction } from "../_shared/callFunction.ts";
 
 
 serve(async (req) => {
@@ -57,7 +58,7 @@ serve(async (req) => {
     // Verify that the recipient's signature request hasn't already been completed
     const { data: signatureRequest, error: requestError } = await supabaseClient
       .from("signature_requests")
-      .select("status, title, sender_id")
+      .select("status, title, sender_id, document_id")
       .eq("id", recipient.signature_request_id)
       .single();
 
@@ -158,24 +159,13 @@ serve(async (req) => {
     // Create verification record using the validate-signature function
     if (dbSignature) {
       try {
-        const signatureRequest = await fetch(
-          `${Deno.env.get('SUPABASE_URL')}/functions/v1/validate-signature/create-verification`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
-            },
-            body: JSON.stringify({
-              signatureId: dbSignature.id,
-              signatureData: signatureData,
-              documentPath: recipient.signature_request_id
-            })
-          }
-        );
-        
-        const verificationResult = await signatureRequest.json();
-        if (!verificationResult.success) {
+        const verification = await callEdgeFunction('validate-signature/create-verification', {
+          signatureId: dbSignature.id,
+          signatureData: signatureData,
+          documentPath: recipient.signature_request_id,
+        });
+        const verificationResult = verification.json<{ success?: boolean; error?: string }>();
+        if (verificationResult && !verificationResult.success) {
           console.warn('Failed to create verification record:', verificationResult.error);
         }
       } catch (verifyError) {
@@ -184,24 +174,15 @@ serve(async (req) => {
 
       // Generate legal timestamp for the signature
       try {
-        const timestampResponse = await fetch(
-          `${Deno.env.get('SUPABASE_URL')}/functions/v1/legal-timestamp/generate`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
-            },
-            body: JSON.stringify({
-              signatureId: dbSignature.id
-            })
-          }
-        );
-
-        if (!timestampResponse.ok) {
-          console.error('Failed to create legal timestamp:', await timestampResponse.text());
+        const timestampCall = await callEdgeFunction('legal-timestamp/generate', {
+          signatureId: dbSignature.id,
+        });
+        const timestampResult = timestampCall.ok
+          ? timestampCall.json<{ timestampId?: string }>()
+          : null;
+        if (!timestampResult?.timestampId) {
+          console.error('Failed to create legal timestamp:', timestampCall.text);
         } else {
-          const timestampResult = await timestampResponse.json();
           console.log('Legal timestamp created:', timestampResult.timestampId);
         }
       } catch (timestampError) {
@@ -250,25 +231,19 @@ serve(async (req) => {
 
       // Generate legal timestamp for the complete document
       try {
-        const timestampResponse = await fetch(
-          `${Deno.env.get('SUPABASE_URL')}/functions/v1/legal-timestamp/generate`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
-            },
-            body: JSON.stringify({
-              documentId: recipient.signature_request_id // using signature_request_id as document id
-            })
-          }
-        );
-
-        if (!timestampResponse.ok) {
-          console.error('Failed to create document legal timestamp:', await timestampResponse.text());
+        // The document branch looks documents up BY ID — pass the real
+        // document id (the old call passed the request id, so the lookup
+        // always missed and the reference hash came out empty).
+        const documentTimestampCall = await callEdgeFunction('legal-timestamp/generate', {
+          documentId: signatureRequest.document_id,
+        });
+        const documentTimestamp = documentTimestampCall.ok
+          ? documentTimestampCall.json<{ timestampId?: string }>()
+          : null;
+        if (!documentTimestamp?.timestampId) {
+          console.error('Failed to create document legal timestamp:', documentTimestampCall.text);
         } else {
-          const timestampResult = await timestampResponse.json();
-          console.log('Document legal timestamp created:', timestampResult.timestampId);
+          console.log('Document legal timestamp created:', documentTimestamp.timestampId);
         }
       } catch (timestampError) {
         console.error('Error creating document legal timestamp:', timestampError);
@@ -277,24 +252,18 @@ serve(async (req) => {
 
       // Generate document certificate
       try {
-        const certificateResponse = await fetch(
-          `${Deno.env.get('SUPABASE_URL')}/functions/v1/generate-certificate/document`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
-            },
-            body: JSON.stringify({
-              documentId: recipient.signature_request_id // using signature_request_id as document id
-            })
-          }
-        );
-
-        if (!certificateResponse.ok) {
-          console.error('Failed to create document certificate:', await certificateResponse.text());
+        const certificateCall = await callEdgeFunction('generate-certificate/document', {
+          // KNOWN BROKEN upstream: generate-certificate/document mixes
+          // document-scoped and request-scoped queries and cannot resolve
+          // either id (issue #47-followup — see the new tracker issue).
+          documentId: recipient.signature_request_id,
+        });
+        const certificateResult = certificateCall.ok
+          ? certificateCall.json<{ certificateId?: string }>()
+          : null;
+        if (!certificateResult?.certificateId) {
+          console.error('Failed to create document certificate:', certificateCall.text);
         } else {
-          const certificateResult = await certificateResponse.json();
           console.log('Document certificate created:', certificateResult.certificateId);
         }
       } catch (certificateError) {
@@ -307,20 +276,18 @@ serve(async (req) => {
       // signatures are already stored; assembly failure is logged and the
       // response simply carries no download URL.
       try {
-        const assemblyResponse = await fetch(
-          `${Deno.env.get('SUPABASE_URL')}/functions/v1/process-pdf`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
-            },
-            body: JSON.stringify({ signatureRequestId: recipient.signature_request_id })
-          }
-        );
+        const assemblyCall = await callEdgeFunction('process-pdf', {
+          signatureRequestId: recipient.signature_request_id,
+        });
 
-        if (!assemblyResponse.ok) {
-          const failureBody = await assemblyResponse.text();
+        const assembly = assemblyCall.ok
+          ? assemblyCall.json<{ completedDocumentUrl?: string }>()
+          : null;
+        completedDocumentUrl = assembly?.completedDocumentUrl;
+        if (!assemblyCall.ok || !completedDocumentUrl) {
+          const failureBody = assemblyCall.ok
+            ? `unparseable body: ${assemblyCall.text.slice(0, 200)}`
+            : assemblyCall.text;
           console.error('Completed PDF assembly failed:', failureBody);
           // The request is already completed and signing cannot be retried —
           // make the loss visible instead of silent (review of issue #33).
@@ -331,9 +298,7 @@ serve(async (req) => {
             details: { error: failureBody.slice(0, 500) },
           });
         } else {
-          const assembly = await assemblyResponse.json();
-          completedDocumentUrl = assembly?.completedDocumentUrl;
-          console.log('Completed PDF assembled:', completedDocumentUrl ?? '(no url returned)');
+          console.log('Completed PDF assembled:', completedDocumentUrl);
         }
       } catch (assemblyError) {
         console.error('Completed PDF assembly error:', assemblyError);

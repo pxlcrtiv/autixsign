@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { checkRateLimit, sendRateLimitResponse, validateRequestSize } from "../_shared/rateLimiter.ts";
 import { addWatermarkToPdf } from "../_shared/watermark.ts";
+import { buildSignatureFieldRows } from "../_shared/signatureFields.ts";
 import { escapeHtml } from "../_shared/html.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { resolveUserByToken } from "../_shared/auth.ts";
@@ -105,7 +106,7 @@ export default async (req) => {
       return sendRateLimitResponse(rateLimitResult);
     }
 
-    const { documentId, title, message, recipients, expiresAt, watermark } = await req.json();
+    const { documentId, title, message, recipients, expiresAt, watermark, fields } = await req.json();
 
     // Validate recipient count
     if (!recipients || !Array.isArray(recipients) || recipients.length === 0) {
@@ -209,6 +210,34 @@ export default async (req) => {
     });
 
     const createdRecipients = await Promise.all(recipientPromises);
+
+    // Persist placed signature fields (ticket #46): the UI has always sent
+    // them, but they were silently dropped — signature_fields stayed empty
+    // and the assembler could only fall back to the default signature block.
+    if (Array.isArray(fields) && fields.length > 0) {
+      const fieldRows = buildSignatureFieldRows(
+        fields,
+        signatureRequest.id,
+        createdRecipients.map((r) => r.id)
+      );
+
+      if (fieldRows.length > 0) {
+        const { error: fieldsError } = await supabaseClient
+          .from('signature_fields')
+          .insert(fieldRows);
+        if (fieldsError) {
+          console.error('Failed to persist signature fields:', fieldsError);
+          // Not fatal (assembly falls back to the default signature block),
+          // but it must be visible — like watermark failures.
+          await supabaseClient.from('audit_logs').insert({
+            signature_request_id: signatureRequest.id,
+            user_id: user.id,
+            action: 'signature_fields_persist_failed',
+            details: { error: fieldsError.message },
+          });
+        }
+      }
+    }
 
     // Log audit trail
     await supabaseClient.from("audit_logs").insert({

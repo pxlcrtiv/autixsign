@@ -310,7 +310,11 @@ serve(async (req: Request) => {
 
         try {
           const signatureImageBytes = decodeSignatureDataUrl(stored.signature_data);
-          const field = signatureFields.find((f) => f.recipient_id === recipient.id);
+          // Only a signature field positions a signature — a text/date field
+          // placed earlier must not steal the image's coordinates.
+          const field = signatureFields.find(
+            (f) => f.recipient_id === recipient.id && f.field_type === 'signature'
+          );
           processedPdfBytes = await addSignatureToPdf(
             processedPdfBytes,
             signatureImageBytes,
