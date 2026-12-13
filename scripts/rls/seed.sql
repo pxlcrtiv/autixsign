@@ -1,0 +1,33 @@
+-- Seed data for the RLS assertions.
+INSERT INTO auth.users (id, email) VALUES
+  ('11111111-1111-1111-1111-111111111111', 'sender@example.com'),
+  ('22222222-2222-2222-2222-222222222222', 'recipient@example.com'),
+  ('33333333-3333-3333-3333-333333333333', 'stranger@example.com');
+
+INSERT INTO public.documents (id, user_id, title, file_name, file_path, file_size, status) VALUES
+  ('dddddddd-0000-0000-0000-000000000001',
+   '11111111-1111-1111-1111-111111111111',
+   'Contract for Signing', 'contract.pdf', 'sender/contract.pdf', 1024, 'sent');
+
+INSERT INTO public.signature_requests (id, document_id, sender_id, title, message, status, expires_at) VALUES
+  ('eeeeeeee-0000-0000-0000-000000000001',
+   'dddddddd-0000-0000-0000-000000000001',
+   '11111111-1111-1111-1111-111111111111',
+   'Contract for Signing', 'Please sign by Friday', 'sent', NULL),
+  ('eeeeeeee-0000-0000-0000-000000000002',
+   'dddddddd-0000-0000-0000-000000000001',
+   '11111111-1111-1111-1111-111111111111',
+   'Expired Request', NULL, 'expired', now() - interval '1 day');
+
+INSERT INTO public.signature_recipients
+  (id, signature_request_id, user_id, email, name, role, status, token) VALUES
+  ('ffffffff-0000-0000-0000-000000000001',
+   'eeeeeeee-0000-0000-0000-000000000001', NULL,
+   'alice@example.com', 'Alice', 'signer', 'pending', 'tok-valid-1'),
+  ('ffffffff-0000-0000-0000-000000000002',
+   'eeeeeeee-0000-0000-0000-000000000001',
+   '22222222-2222-2222-2222-222222222222',
+   'bob@example.com', 'Bob', 'signer', 'sent', 'tok-valid-2'),
+  ('ffffffff-0000-0000-0000-000000000003',
+   'eeeeeeee-0000-0000-0000-000000000002', NULL,
+   'carol@example.com', 'Carol', 'signer', 'pending', 'tok-expired');

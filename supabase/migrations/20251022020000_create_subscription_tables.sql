@@ -1,4 +1,3 @@
-go
 
 -- Create subscription_plans table
 CREATE TABLE public.subscription_plans (
@@ -17,7 +16,6 @@ CREATE TABLE public.subscription_plans (
 -- Enable RLS
 ALTER TABLE public.subscription_plans ENABLE ROW LEVEL SECURITY;
 
-go
 
 -- Create payment_transactions table
 CREATE TABLE public.payment_transactions (
@@ -36,7 +34,6 @@ CREATE TABLE public.payment_transactions (
 -- Enable RLS
 ALTER TABLE public.payment_transactions ENABLE ROW LEVEL SECURITY;
 
-go
 
 -- Create RLS policies for subscription_plans
 -- Everyone can view active subscription plans
@@ -52,7 +49,6 @@ CREATE POLICY "Admin full access to subscription_plans" ON public.subscription_p
   USING (auth.has_role('admin'))
   WITH CHECK (auth.has_role('admin'));
 
-go
 
 -- Create RLS policies for payment_transactions
 -- Users can view their own payment transactions
@@ -71,7 +67,6 @@ CREATE POLICY "Admin can view all payment transactions" ON public.payment_transa
 CREATE POLICY "Admin can update payment transactions" ON public.payment_transactions
   FOR UPDATE USING (auth.has_role('admin'));
 
-go
 
 -- Create indexes for better performance
 CREATE INDEX idx_subscription_plans_status ON public.subscription_plans USING btree (status);

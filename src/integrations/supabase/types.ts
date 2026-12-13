@@ -411,6 +411,42 @@ export type Database = {
         }
         Returns: boolean
       }
+      get_signing_context: {
+        Args: {
+          p_token: string
+        }
+        Returns: {
+          recipient: {
+            id: string
+            name: string
+            email: string
+            role: string
+            status: string
+            signed_at: string | null
+            viewed_at: string | null
+          }
+          request: {
+            id: string
+            title: string
+            message: string | null
+            sender_id: string
+            status: string
+            expires_at: string | null
+            created_at: string
+          }
+          document: {
+            id: string
+            title: string
+            file_path: string
+          }
+        } | null
+      }
+      decline_signing: {
+        Args: {
+          p_token: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
       app_role: "admin" | "user"

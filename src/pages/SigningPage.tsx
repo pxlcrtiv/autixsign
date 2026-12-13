@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import type { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,18 +10,14 @@ import { toast } from "sonner";
 import { getErrorMessage } from "@/lib/errorHandler";
 import { CheckCircle, FileText, Loader2 } from "lucide-react";
 
-// Shape returned by the nested `signature_recipients → signature_requests → documents` query.
-interface SigningRecipientData {
-  status: string;
-  signature_requests: {
-    title: string;
-    sender_id: string;
-    message: string | null;
-    documents: {
-      file_path: string;
-    };
-  };
-}
+// The page talks to the database exclusively through token-validated RPCs:
+// get_signing_context returns exactly one context (or null for an unknown or
+// expired token), decline_signing performs the decline. Direct table access
+// is what made the old open RLS policies exploitable — a test fails if a
+// .from() query ever reappears here.
+type SigningContext = NonNullable<
+  Database["public"]["Functions"]["get_signing_context"]["Returns"]
+>;
 
 export default function SigningPage() {
   const { token } = useParams<{ token: string }>();
@@ -28,7 +25,7 @@ export default function SigningPage() {
   const [loading, setLoading] = useState(true);
   const [signing, setSigning] = useState(false);
   const [completed, setCompleted] = useState(false);
-  const [recipientData, setRecipientData] = useState<SigningRecipientData | null>(null);
+  const [context, setContext] = useState<SigningContext | null>(null);
   const [documentUrl, setDocumentUrl] = useState("");
   const [showSignaturePad, setShowSignaturePad] = useState(false);
   const [declineDialogOpen, setDeclineDialogOpen] = useState(false);
@@ -41,31 +38,29 @@ export default function SigningPage() {
     if (!token) return;
 
     try {
-      const { data: recipient, error } = await supabase
-        .from("signature_recipients")
-        .select(`
-          *,
-          signature_requests (
-            *,
-            documents (*)
-          )
-        `)
-        .eq("token", token)
-        .single();
+      const { data, error } = await supabase.rpc("get_signing_context", {
+        p_token: token,
+      });
 
       if (error) throw error;
 
-      if (recipient.status === "signed") {
+      if (!data) {
+        // Unknown or expired token: show the invalid-request state below.
+        toast.error("Invalid or expired signature request");
+        return;
+      }
+
+      if (data.recipient.status === "signed") {
         setCompleted(true);
       }
 
-      setRecipientData(recipient);
+      setContext(data);
 
       // Get document URL
-      if (recipient.signature_requests.documents.file_path) {
+      if (data.document.file_path) {
         const { data: urlData } = await supabase.storage
           .from("documents")
-          .createSignedUrl(recipient.signature_requests.documents.file_path, 3600);
+          .createSignedUrl(data.document.file_path, 3600);
 
         if (urlData) {
           setDocumentUrl(urlData.signedUrl);
@@ -109,15 +104,14 @@ export default function SigningPage() {
   };
 
   const handleDecline = async () => {
-    // The decline button is only rendered once `recipientData` was fetched,
-    // which requires a token in the URL.
+    // The decline button is only rendered once the signing context was
+    // fetched, which requires a token in the URL.
     if (!token) return;
 
     try {
-      const { error } = await supabase
-        .from("signature_recipients")
-        .update({ status: "declined" })
-        .eq("token", token);
+      const { error } = await supabase.rpc("decline_signing", {
+        p_token: token,
+      });
 
       if (error) throw error;
 
@@ -143,7 +137,7 @@ export default function SigningPage() {
         <Card className="max-w-md w-full">
           <CardHeader className="text-center">
             <div className="mx-auto w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mb-4">
-              <CheckCircle className="w-10 h-10 text-green-600" />
+              <CheckCircle className="w-8 h-8 text-green-600" />
             </div>
             <CardTitle>Document Signed!</CardTitle>
             <CardDescription>
@@ -155,7 +149,7 @@ export default function SigningPage() {
     );
   }
 
-  if (!recipientData) {
+  if (!context) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-6">
         <Card className="max-w-md w-full">
@@ -178,12 +172,12 @@ export default function SigningPage() {
             <div className="flex items-start gap-4">
               <FileText className="w-10 h-10 text-primary" />
               <div className="flex-1">
-                <CardTitle>{recipientData.signature_requests.title}</CardTitle>
+                <CardTitle>{context.request.title}</CardTitle>
                 <CardDescription>
-                  From: {recipientData.signature_requests.sender_id}
+                  From: {context.request.sender_id}
                 </CardDescription>
-                {recipientData.signature_requests.message && (
-                  <p className="mt-2 text-sm">{recipientData.signature_requests.message}</p>
+                {context.request.message && (
+                  <p className="mt-2 text-sm">{context.request.message}</p>
                 )}
               </div>
             </div>
