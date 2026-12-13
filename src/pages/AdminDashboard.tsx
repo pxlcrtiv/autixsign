@@ -86,11 +86,25 @@ const AdminDashboard = () => {
           
           <Card className="bg-gradient-card shadow-card">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">Monthly Revenue</CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Revenue (this month)</CardTitle>
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">${data.stats.monthlyRevenue}</div>
+              {Object.keys(data.stats.revenueThisMonth).length === 0 ? (
+                // schema default currency (payment_transactions.currency
+                // DEFAULT 'USD') — populated lines carry their own code
+                <div className="text-2xl font-bold text-foreground">USD 0.00</div>
+              ) : (
+                Object.entries(data.stats.revenueThisMonth).map(([code, amount]) => (
+                  <div key={code} className="text-2xl font-bold text-foreground">
+                    {code}{' '}
+                    {amount.toLocaleString('en-US', {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </div>
+                ))
+              )}
             </CardContent>
           </Card>
         </div>

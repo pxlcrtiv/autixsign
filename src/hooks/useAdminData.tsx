@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
-import { computeAdminStats } from '@/lib/adminStats';
+import { computeAdminStats, type AdminStats } from '@/lib/adminStats';
 import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
 import { downloadUrl } from '@/lib/download';
 import {
@@ -17,12 +17,7 @@ import type { Database } from '@/integrations/supabase/types';
 import type { DocumentStatus } from "@/types";
 import {  } from 'lucide-react';
 
-interface AdminStats {
-  totalUsers: number;
-  totalDocuments: number;
-  activeSubscriptions: number;
-  monthlyRevenue: number;
-}
+
 
 interface AuditLog {
   id: string;
@@ -65,7 +60,7 @@ export const useAdminData = () => {
     totalUsers: 0,
     totalDocuments: 0,
     activeSubscriptions: 0,
-    monthlyRevenue: 0
+    revenueThisMonth: {}
   });
   const [users, setUsers] = useState<AdminUserProfile[]>([]);
   const [documents, setDocuments] = useState<AdminDocument[]>([]);
@@ -208,8 +203,14 @@ export const useAdminData = () => {
       setUsers(usersData || []);
       setDocuments(documentsWithCertType as AdminDocument[]);
 
+      // Completed payments feed the revenue card (ticket #55); the pure
+      // function does status/month filtering so it stays testable.
+      const { data: paymentsData } = await supabase
+        .from('payment_transactions')
+        .select('amount, currency, status, created_at');
+
       // Calculate stats (pure, unit-tested — ticket #39 item 2)
-      setStats(computeAdminStats(usersData, documentsWithCertType));
+      setStats(computeAdminStats(usersData, documentsWithCertType, paymentsData ?? []));
 
       // Get signature request IDs for filtering
       const { data: requestsData } = await supabase

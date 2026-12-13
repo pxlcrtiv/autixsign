@@ -15,7 +15,7 @@ const { controllerFixture } = vi.hoisted(() => ({
         totalUsers: 0,
         totalDocuments: 0,
         activeSubscriptions: 0,
-        monthlyRevenue: 0,
+        revenueThisMonth: {},
       },
       loading: false,
       loadingLogs: false,
