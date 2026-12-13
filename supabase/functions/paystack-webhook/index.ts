@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { verifyPaystackSignature } from "../_shared/verifyPaystackSignature.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
+import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 
 // Create a Supabase client
 const supabaseClient = createClient(
@@ -9,18 +10,12 @@ const supabaseClient = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
 );
 
-// CORS headers
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS"
-};
 
 // Main handler function
 const handler = async (req: Request) => {
   // Handle OPTIONS request for CORS
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: corsPreflightHeaders });
   }
 
   try {
@@ -31,7 +26,7 @@ const handler = async (req: Request) => {
         JSON.stringify({ error: 'Request too large. Maximum size is 1MB' }),
         { 
           status: 413,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     }
@@ -55,7 +50,7 @@ const handler = async (req: Request) => {
         JSON.stringify({ error: 'Paystack secret key not configured' }), 
         { 
           status: 500, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } 
         }
       );
     }
@@ -65,7 +60,7 @@ const handler = async (req: Request) => {
         JSON.stringify({ error: 'Invalid signature' }), 
         { 
           status: 400, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } 
         }
       );
     }
@@ -84,7 +79,7 @@ const handler = async (req: Request) => {
         JSON.stringify({ error: 'Event too old' }),
         { 
           status: 400,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     }
@@ -108,7 +103,7 @@ const handler = async (req: Request) => {
         console.error('User not found for email:', email);
         return new Response(
           JSON.stringify({ error: `User not found for email: ${email}` }),
-          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 404, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -143,7 +138,7 @@ const handler = async (req: Request) => {
             reference: reference 
           }),
           { 
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+            headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
             status: 200
           }
         );
@@ -167,7 +162,7 @@ const handler = async (req: Request) => {
         console.error('Error creating payment transaction:', transactionError);
         return new Response(
           JSON.stringify({ error: 'Failed to create payment transaction' }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -197,7 +192,7 @@ const handler = async (req: Request) => {
         console.error('Error updating profile:', profileUpdateError);
         return new Response(
           JSON.stringify({ error: 'Failed to update subscription status' }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -211,7 +206,7 @@ const handler = async (req: Request) => {
           reference: reference
         }),
         { 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
           status: 200
         }
       );
@@ -221,7 +216,7 @@ const handler = async (req: Request) => {
     return new Response(
       JSON.stringify({ message: 'Event received but not processed' }),
       { 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 200
       }
     );
@@ -231,7 +226,7 @@ const handler = async (req: Request) => {
       JSON.stringify({ error: error.message }),
       { 
         status: 500, 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } 
       }
     );
   }

@@ -46,7 +46,6 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 
 From the Nov 2026 review — details and fixes live in the issues, not re-listed here:
 
-- Several edge functions import a shared CORS module that doesn't exist (#18)
 - Watermarking, completion emails, and expiration reminders are implemented but never triggered (#20, #21, #22)
 
 Still open after the security-hardening chain:

@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
+import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 
 // Initialize environment variables
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -175,15 +176,9 @@ async function authenticateRequest(req: Request): Promise<{ authenticated: boole
 }
 
 serve(async (req: Request) => {
-  // Handle CORS
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
 
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: corsPreflightHeaders });
   }
 
   try {
@@ -198,7 +193,7 @@ serve(async (req: Request) => {
         JSON.stringify({ error: 'Request too large. Maximum size is 5MB' }),
         { 
           status: 413,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     }
@@ -231,7 +226,7 @@ serve(async (req: Request) => {
           JSON.stringify({ error: 'Missing signatureId' }),
           { 
             status: 400,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
           }
         );
       }
@@ -252,7 +247,7 @@ serve(async (req: Request) => {
         }),
         { 
           status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     } else if (pathname === '/create-verification' && req.method === 'POST') {
@@ -262,7 +257,7 @@ serve(async (req: Request) => {
           JSON.stringify({ error: 'Unauthorized: Authentication required for this endpoint' }),
           { 
             status: 401,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
           }
         );
       }
@@ -275,7 +270,7 @@ serve(async (req: Request) => {
           JSON.stringify({ error: 'Missing required fields' }),
           { 
             status: 400,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
           }
         );
       }
@@ -289,7 +284,7 @@ serve(async (req: Request) => {
         }),
         { 
           status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     } else if (pathname === '/health' && req.method === 'GET') {
@@ -297,7 +292,7 @@ serve(async (req: Request) => {
         JSON.stringify({ status: 'ok' }),
         { 
           status: 200,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     } else {
@@ -305,7 +300,7 @@ serve(async (req: Request) => {
         JSON.stringify({ error: 'Not found' }),
         { 
           status: 404,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     }
@@ -317,7 +312,7 @@ serve(async (req: Request) => {
         JSON.stringify({ error: error.message }),
         { 
           status: 401,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     }
@@ -326,7 +321,7 @@ serve(async (req: Request) => {
       JSON.stringify({ error: 'Failed to process request' }),
       { 
         status: 500,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
       }
     );
   }

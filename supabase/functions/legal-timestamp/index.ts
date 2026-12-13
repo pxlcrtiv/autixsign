@@ -2,6 +2,8 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
 import { checkRateLimit, sendRateLimitResponse, getClientIP, validateRequestSize } from "../_shared/rateLimiter.ts";
+import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
+import { securityHeaders } from "../_shared/cors.ts";
 
 // Initialize Supabase client
 const supabaseClient = createClient(
@@ -9,28 +11,14 @@ const supabaseClient = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 );
 
-// CORS headers
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
-};
 
 // Security headers
-const securityHeaders = {
-  'Content-Security-Policy': "default-src 'self'",
-  'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
-  'X-XSS-Protection': '1; mode=block',
-  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-  'Referrer-Policy': 'strict-origin-when-cross-origin'
-};
 
 // Main handler
 const handler = async (req: Request) => {
   // Handle OPTIONS requests for CORS
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: corsPreflightHeaders });
   }
 
   try {
@@ -39,7 +27,7 @@ const handler = async (req: Request) => {
     if (!sizeValidation.valid) {
       return new Response(
         JSON.stringify({ error: 'Request too large' }),
-        { status: 413, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 413, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -48,7 +36,7 @@ const handler = async (req: Request) => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return new Response(
         JSON.stringify({ error: 'Unauthorized' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 401, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -58,7 +46,7 @@ const handler = async (req: Request) => {
     if (!functionSecret || token !== functionSecret) {
       return new Response(
         JSON.stringify({ error: 'Invalid authentication' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 401, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -81,7 +69,7 @@ const handler = async (req: Request) => {
       if (!documentId && !signatureId) {
         return new Response(
           JSON.stringify({ error: 'Either documentId or signatureId is required' }),
-          { status: 400, headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsPreflightHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -90,7 +78,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(timestampResult),
-        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -102,7 +90,7 @@ const handler = async (req: Request) => {
       if (!timestampId) {
         return new Response(
           JSON.stringify({ error: 'timestampId is required' }),
-          { status: 400, headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsPreflightHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -111,7 +99,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(verificationResult),
-        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -123,7 +111,7 @@ const handler = async (req: Request) => {
       if (!documentId) {
         return new Response(
           JSON.stringify({ error: 'documentId is required' }),
-          { status: 400, headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
+          { status: 400, headers: { ...corsPreflightHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
@@ -132,7 +120,7 @@ const handler = async (req: Request) => {
 
       return new Response(
         JSON.stringify(timestamps),
-        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
@@ -140,13 +128,13 @@ const handler = async (req: Request) => {
     if (pathname === '/health') {
       return new Response(
         JSON.stringify({ status: 'ok' }),
-        { headers: { ...corsHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
+        { headers: { ...corsPreflightHeaders, ...securityHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
     return new Response(
       JSON.stringify({ error: 'Not found' }),
-      { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 404, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
     console.error('Error in legal-timestamp function:', error);
@@ -156,7 +144,7 @@ const handler = async (req: Request) => {
         : undefined;
     return new Response(
       JSON.stringify({ error: message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 500, headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' } }
     );
   }
 };

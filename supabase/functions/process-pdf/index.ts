@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { PDFDocument, rgb, degrees } from 'pdf-lib';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
+import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 
 // Initialize environment variables
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -212,15 +213,9 @@ async function authenticateRequest(req: Request): Promise<boolean> {
 }
 
 serve(async (req: Request) => {
-  // Handle CORS
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  };
 
   if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: corsPreflightHeaders });
   }
 
   try {
@@ -234,7 +229,7 @@ serve(async (req: Request) => {
         JSON.stringify({ error: 'Request too large. Maximum size is 20MB' }),
         { 
           status: 413,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     }
@@ -254,7 +249,7 @@ serve(async (req: Request) => {
     // 5. Validate required parameters
     if (!signatureRequestId) {
       return new Response(JSON.stringify({ error: 'signatureRequestId is required' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 400
       });
     }
@@ -269,7 +264,7 @@ serve(async (req: Request) => {
     if (requestError || !signatureRequest) {
       console.error('Failed to fetch signature request:', requestError);
       return new Response(JSON.stringify({ error: 'Failed to fetch signature request' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 404
       });
     }
@@ -283,7 +278,7 @@ serve(async (req: Request) => {
     if (allRecipientsError || !allRecipients || allRecipients.length === 0) {
       console.error('Failed to fetch recipients:', allRecipientsError);
       return new Response(JSON.stringify({ error: 'Failed to fetch recipients' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 500
       });
     }
@@ -295,7 +290,7 @@ serve(async (req: Request) => {
         error: `Cannot process PDF - ${unsignedRecipients.length} recipient(s) have not signed yet`,
         unsignedCount: unsignedRecipients.length
       }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 400
       });
     }
@@ -309,7 +304,7 @@ serve(async (req: Request) => {
     if (fieldsError) {
       console.error('Failed to fetch signature fields:', fieldsError);
       return new Response(JSON.stringify({ error: 'Failed to fetch signature fields' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 500
       });
     }
@@ -329,7 +324,7 @@ serve(async (req: Request) => {
           message: 'Document already processed',
           completedDocumentUrl: completedDoc.completed_document_url
         }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
           status: 200
         });
       }
@@ -501,14 +496,14 @@ serve(async (req: Request) => {
         completedDocumentUrl: completedDocUrl,
         recipientCount: allRecipients.length
       }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 200
       });
 
     } catch (pdfProcessingError) {
       console.error('Error processing PDF:', pdfProcessingError);
       return new Response(JSON.stringify({ error: 'Failed to process PDF document' }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
         status: 500
       });
     }
@@ -520,7 +515,7 @@ serve(async (req: Request) => {
         JSON.stringify({ error: error.message }),
         { 
           status: 401,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
         }
       );
     }
@@ -529,7 +524,7 @@ serve(async (req: Request) => {
       JSON.stringify({ error: 'Failed to process PDF' }),
       { 
         status: 500,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' }
       }
     );
   }
