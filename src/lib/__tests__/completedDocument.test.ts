@@ -5,44 +5,69 @@ import { interpretCompletedDocumentResponse } from '../completedDocument';
 // DocumentsTab ("Rebuild") buttons share one response contract from the
 // completed-document edge function. The mapping from wire shape to UI
 // outcome is the testable seam; the handlers only act on the outcome.
+//
+// functions-js RETURNS (never throws) {data, error}: non-2xx arrives as an
+// error whose .context holds the unparsed Response — the server's own
+// {error} message must be recovered from it, or every 403/404/429/502
+// surfaces as the generic "Edge Function returned a non-2xx status code".
+
+const httpError = (status: number, body: unknown) => ({
+  message: 'Edge Function returned a non-2xx status code',
+  context: new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  }),
+});
 
 describe('interpretCompletedDocumentResponse', () => {
-  it('maps a signed URL to a download', () => {
-    expect(
+  it('maps a signed URL to a download', async () => {
+    await expect(
       interpretCompletedDocumentResponse(
         { success: true, signedUrl: 'https://x/signed' },
         null
       )
-    ).toEqual({ kind: 'download', url: 'https://x/signed' });
+    ).resolves.toEqual({ kind: 'download', url: 'https://x/signed' });
   });
 
-  it('maps assembled:false to not-ready (nothing to download yet)', () => {
-    expect(
+  it('maps assembled:false to not-ready (nothing to download yet)', async () => {
+    await expect(
       interpretCompletedDocumentResponse({ success: true, assembled: false }, null)
-    ).toEqual({ kind: 'not-ready' });
+    ).resolves.toEqual({ kind: 'not-ready' });
   });
 
-  it('prefers the transport error when both are present', () => {
-    expect(
+  it("recovers the server's own error message from the response context", async () => {
+    await expect(
+      interpretCompletedDocumentResponse(null, httpError(404, { error: 'No completed request for this document' }))
+    ).resolves.toEqual({ kind: 'error', message: 'No completed request for this document' });
+
+    await expect(
+      interpretCompletedDocumentResponse(null, httpError(403, { error: 'Not authorized' }))
+    ).resolves.toEqual({ kind: 'error', message: 'Not authorized' });
+  });
+
+  it('falls back to the error message when the body carries no message', async () => {
+    await expect(
+      interpretCompletedDocumentResponse(null, httpError(502, { oops: true }))
+    ).resolves.toEqual({
+      kind: 'error',
+      message: 'Edge Function returned a non-2xx status code',
+    });
+  });
+
+  it('handles transport errors with no response context', async () => {
+    await expect(
       interpretCompletedDocumentResponse(null, { message: 'network down' })
-    ).toEqual({ kind: 'error', message: 'network down' });
+    ).resolves.toEqual({ kind: 'error', message: 'network down' });
   });
 
-  it('maps a function-level error payload to an error with its message', () => {
-    expect(
-      interpretCompletedDocumentResponse(
-        { error: 'No completed request for this document' },
-        null
-      )
-    ).toEqual({ kind: 'error', message: 'No completed request for this document' });
-  });
-
-  it('rejects an unexpected shape instead of guessing', () => {
-    expect(interpretCompletedDocumentResponse({ foo: 1 }, null)).toEqual({
+  it('rejects an unexpected shape instead of guessing', async () => {
+    await expect(
+      interpretCompletedDocumentResponse({ foo: 1 }, null)
+    ).resolves.toEqual({
       kind: 'error',
       message: 'Unexpected response from the server',
     });
-    expect(interpretCompletedDocumentResponse(null, null)).toEqual({
+    await expect(interpretCompletedDocumentResponse(null, null)).resolves.toEqual({
       kind: 'error',
       message: 'Unexpected response from the server',
     });

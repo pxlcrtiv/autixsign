@@ -227,6 +227,19 @@ serve(async (req) => {
         console.error("Error updating request:", requestUpdateError);
       }
 
+      // The document flips to 'completed' with its request — the Dashboard's
+      // completed count, the admin certificate badge, and #46 item 4's
+      // Signed copy / Rebuild buttons all gate on documents.status, and
+      // nothing else in the repo writes it (spec review: the entry points
+      // could never render without this).
+      const { error: documentUpdateError } = await supabaseClient
+        .from("documents")
+        .update({ status: "completed" })
+        .eq("id", signatureRequest.document_id);
+      if (documentUpdateError) {
+        console.error("Error updating document status:", documentUpdateError);
+      }
+
       console.log("All signatures completed for request:", recipient.signature_request_id);
 
       // Generate legal timestamp for the complete document

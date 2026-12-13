@@ -17,7 +17,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { authenticateCaller } from "../_shared/auth.ts";
 import { resolveCompletedDocumentAccess } from "../_shared/completedDocument.ts";
 import { callEdgeFunction } from "../_shared/callFunction.ts";
-import { checkRateLimit } from "../_shared/rateLimiter.ts";
+import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import {
   corsHeadersWithMethods as corsPreflightHeaders,
   jsonResponse,
@@ -53,9 +53,11 @@ async function handler(req: Request): Promise<Response> {
     return json({ error: "Authentication required" }, 401);
   }
 
-  const rate = await checkRateLimit(`completed-document:${caller.user.id}`, 30, 60);
+  // Same contract as generate-audit-trail: keyed by user id, 10/min, and the
+  // standard retryAfter/limit/remaining 429 body.
+  const rate = await checkRateLimit(caller.user.id, 10, 60);
   if (!rate.allowed) {
-    return json({ error: "Too many requests" }, 429);
+    return sendRateLimitResponse(rate);
   }
 
   let body: { documentId?: unknown; action?: unknown };

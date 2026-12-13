@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from "@/hooks/use-toast";
 import { documentLimitFor } from "@/lib/planLimits";
 import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
+import { downloadUrl } from '@/lib/download';
+import { getErrorMessage } from '@/lib/errorHandler';
 import type { Document } from "@/types";
 import type { Database } from '@/integrations/supabase/types';
 
@@ -186,13 +188,7 @@ export const useDashboardData = () => {
         throw error;
       }
 
-      // Create a temporary link to download the file
-      const link = document.createElement('a');
-      link.href = data.signedUrl;
-      link.download = doc.file_name;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      downloadUrl(data.signedUrl, doc.file_name);
 
       toast({
         title: 'Document downloaded',
@@ -215,14 +211,9 @@ export const useDashboardData = () => {
       const { data, error } = await supabase.functions.invoke('completed-document', {
         body: { documentId: doc.id },
       });
-      const outcome = interpretCompletedDocumentResponse(data, error);
+      const outcome = await interpretCompletedDocumentResponse(data, error);
       if (outcome.kind === 'download') {
-        const link = document.createElement('a');
-        link.href = outcome.url;
-        link.download = `${doc.title}-signed.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        downloadUrl(outcome.url, `${doc.title}-signed.pdf`);
         toast({
           title: 'Signed document downloaded',
           description: `Successfully downloaded the signed copy of ${doc.title}`,
@@ -241,7 +232,7 @@ export const useDashboardData = () => {
       console.error('Error downloading signed document:', signedError);
       toast({
         title: 'Signed download failed',
-        description: signedError instanceof Error ? signedError.message : 'Please try again later',
+        description: getErrorMessage(signedError) ?? 'Please try again later',
         variant: 'destructive',
       });
     }

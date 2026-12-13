@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
 import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
+import { downloadUrl } from '@/lib/download';
 import {
   fetchDocumentCertificate,
   fetchCertificateTypesForDocuments,
@@ -403,14 +404,9 @@ export const useAdminData = () => {
       const { data, error } = await supabase.functions.invoke('completed-document', {
         body: { documentId: doc.id, action: 'rebuild' },
       });
-      const outcome = interpretCompletedDocumentResponse(data, error);
+      const outcome = await interpretCompletedDocumentResponse(data, error);
       if (outcome.kind === 'download') {
-        const link = document.createElement('a');
-        link.href = outcome.url;
-        link.download = `${doc.title}-signed.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        downloadUrl(outcome.url, `${doc.title}-signed.pdf`);
         toast({
           title: 'Completed document rebuilt',
           description: `The signed PDF for ${doc.title} is ready and downloaded.`,
