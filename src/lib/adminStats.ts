@@ -30,9 +30,8 @@ export function computeAdminStats(
     totalUsers: users?.length || 0,
     totalDocuments: documents.length,
     activeSubscriptions,
-    // Deliberately simplified model, unchanged from the hook (ADR-worthy?
-    // no — see issue #39: this is a stopgap until revenue is computed from
-    // payment_transactions).
+    // Placeholder model kept verbatim from the hook (active × 40) —
+    // computing real revenue from payment_transactions is issue #55.
     monthlyRevenue: activeSubscriptions * 40,
   };
 }

@@ -18,7 +18,7 @@ interface SubscriptionPlan {
   price: number; // Price in naira
   billing_period: 'monthly' | 'annual';
   document_limit: number;
-  features: string[];
+  features: string[] | null;
   status: string;
 }
 
@@ -245,7 +245,7 @@ const Billing = () => {
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <ul className="space-y-2">
-                      {plan.features.map((feature, idx) => (
+                      {(plan.features ?? []).map((feature, idx) => (
                         <li key={idx} className="flex items-center">
                           <CheckCircle className="h-4 w-4 text-green-500 mr-2" />
                           <span className="text-sm text-foreground">{feature}</span>

@@ -479,7 +479,9 @@ export const useDashboardData = () => {
     data: { user, profile, documents, totalDocuments, currentPage, pageSize, totalPages, signatureRequests, loading },
     filters: { searchQuery, setSearchQuery, statusFilter, setStatusFilter },
     ui: { activeTab, setActiveTab, editDialogOpen, setEditDialogOpen, editForm, setEditForm, previewModalOpen, setPreviewModalOpen, selectedDocument, setSelectedDocument },
-    certificate: { certificateModalOpen, setCertificateModalOpen, selectedCertificate, verifying, handleVerifyCertificate },
+    // Exactly the shared CertificateModal's CertificateModalController
+  // (src/components/certificate/CertificateModal.tsx) — keep the two in sync.
+  certificate: { certificateModalOpen, setCertificateModalOpen, selectedCertificate, verifying, handleVerifyCertificate },
     actions: { handlePageChange, handleDownloadDocument, handleDownloadSignedDocument, handleEditProfile, handleSignOut, handleResendRequest, handleVoidRequest, handleValidateSignature, getSubscriptionProgress, getDocumentPreviewUrl },
   };
 };

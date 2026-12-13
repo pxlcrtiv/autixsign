@@ -412,8 +412,8 @@ export type Database = {
           hash_value: string
           id: string
           signature_id: string | null
-          status: string
-          type: string
+          status: "valid" | "revoked" | "expired"
+          type: "standard" | "enhanced"
         }
         Insert: {
           certificate_data: Json
@@ -423,8 +423,8 @@ export type Database = {
           hash_value: string
           id?: string
           signature_id?: string | null
-          status?: string
-          type?: string
+          status?: "valid" | "revoked" | "expired"
+          type?: "standard" | "enhanced"
         }
         Update: {
           certificate_data?: Json
@@ -434,8 +434,8 @@ export type Database = {
           hash_value?: string
           id?: string
           signature_id?: string | null
-          status?: string
-          type?: string
+          status?: "valid" | "revoked" | "expired"
+          type?: "standard" | "enhanced"
         }
         Relationships: [
           {
@@ -507,7 +507,7 @@ export type Database = {
           created_at: string
           description: string | null
           document_limit: number
-          features: string[]
+          features: string[] | null
           id: string
           name: string
           price: number

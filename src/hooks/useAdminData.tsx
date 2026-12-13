@@ -451,7 +451,9 @@ export const useAdminData = () => {
     data: { user, stats, users, documents, auditLogs, loading, loadingLogs, analyticsData, requestIds },
     filters: { logFilter, setLogFilter, searchQuery, setSearchQuery, dateRange, setDateRange, selectedRequestId, setSelectedRequestId, resetFilters },
     ui: { activeTab, setActiveTab, selectedUser, setSelectedUser, newRole, setNewRole, isRoleChangeDialogOpen, setIsRoleChangeDialogOpen, newSubStatus, setNewSubStatus, isSubChangeDialogOpen, setIsSubChangeDialogOpen },
-    certificate: { certificateModalOpen, setCertificateModalOpen, selectedCertificate, verifying, handleVerifyCertificate },
+    // Exactly the shared CertificateModal's CertificateModalController
+  // (src/components/certificate/CertificateModal.tsx) — keep the two in sync.
+  certificate: { certificateModalOpen, setCertificateModalOpen, selectedCertificate, verifying, handleVerifyCertificate },
     actions: { handleSubscriptionChange, handleRoleChange, fetchAdminData, fetchAnalyticsData, fetchAuditLogs, handleGenerateAuditTrail, handleViewCertificate, handleRebuildCompletedDocument, formatDate, handleSignOut },
   };
 };
