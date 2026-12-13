@@ -13,19 +13,9 @@ import SettingsTab from '@/components/dashboard/SettingsTab';
 
 const Dashboard = () => {
   const controller = useDashboardData();
-  const {
-    user,
-    profile,
-    documents,
-    signatureRequests,
-    loading,
-    activeTab,
-    setActiveTab,
-    handleSignOut,
-    getSubscriptionProgress,
-  } = controller;
+  const { data, ui, actions } = controller;
 
-  if (loading) {
+  if (data.loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
@@ -53,7 +43,7 @@ const Dashboard = () => {
             </nav>
           </div>
           <div className="flex items-center space-x-4">
-            <Button variant="outline" onClick={handleSignOut}>
+            <Button variant="outline" onClick={actions.handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />
               Sign Out
             </Button>
@@ -64,7 +54,7 @@ const Dashboard = () => {
       <div className="container mx-auto px-4 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-foreground mb-2">
-            Welcome back, {profile?.full_name || user?.email?.split('@')[0] || 'User'}!
+            Welcome back, {data.profile?.full_name || data.user?.email?.split('@')[0] || 'User'}!
           </h1>
           <p className="text-muted-foreground">
             Manage your documents and signatures from your personal dashboard.
@@ -78,7 +68,7 @@ const Dashboard = () => {
               <FileText className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">{documents.length}</div>
+              <div className="text-2xl font-bold text-foreground">{data.documents.length}</div>
             </CardContent>
           </Card>
 
@@ -89,7 +79,7 @@ const Dashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                {documents.filter(d => d.status === 'completed').length}
+                {data.documents.filter(d => d.status === 'completed').length}
               </div>
             </CardContent>
           </Card>
@@ -101,7 +91,7 @@ const Dashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                {documents.filter(d => d.status === 'sent' || d.status === 'draft').length}
+                {data.documents.filter(d => d.status === 'sent' || d.status === 'draft').length}
               </div>
             </CardContent>
           </Card>
@@ -113,7 +103,7 @@ const Dashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                {signatureRequests.length}
+                {data.signatureRequests.length}
               </div>
             </CardContent>
           </Card>
@@ -125,7 +115,7 @@ const Dashboard = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-foreground">
-                {signatureRequests.reduce((count, request) => {
+                {data.signatureRequests.reduce((count, request) => {
                   return count + (request.recipients || []).filter(r => r.status !== 'signed').length;
                 }, 0)}
               </div>
@@ -146,17 +136,17 @@ const Dashboard = () => {
                 <div className="flex justify-between items-center mb-2">
                   <span className="text-sm font-medium text-foreground">Document Usage</span>
                   <span className="text-sm text-muted-foreground">
-                    {documents.length} / {getSubscriptionProgress() === 0 ? 0 :
-                      documentLimitFor(profile?.subscription_status)
+                    {data.documents.length} / {actions.getSubscriptionProgress() === 0 ? 0 :
+                      documentLimitFor(data.profile?.subscription_status)
                     }
                   </span>
                 </div>
-                <Progress value={getSubscriptionProgress()} className="h-2" />
+                <Progress value={actions.getSubscriptionProgress()} className="h-2" />
               </div>
-              {!profile?.subscription_status || profile.subscription_status === 'free' && (
+              {!data.profile?.subscription_status || data.profile.subscription_status === 'free' && (
                 <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
                   <p className="text-sm text-yellow-800">
-                    You're on the {profile?.subscription_status || 'free'} plan with limited documents.
+                    You're on the {data.profile?.subscription_status || 'free'} plan with limited documents.
                     <Link to="/billing" className="text-primary hover:underline ml-1">
                       Upgrade for unlimited access
                     </Link>
@@ -176,29 +166,29 @@ const Dashboard = () => {
               { id: 'settings', label: 'Settings', icon: getDockItemIcon('settings') },
             ].map(item => ({
               ...item,
-              active: activeTab === item.id
+              active: ui.activeTab === item.id
             }))}
-            onItemClick={(itemId) => setActiveTab(itemId as DashboardTab)} 
+            onItemClick={(itemId) => ui.setActiveTab(itemId as DashboardTab)} 
           />
 
           <div className="mt-6">
             {/* Documents Tab */}
-            {activeTab === 'documents' && (
+            {ui.activeTab === 'documents' && (
               <DocumentsTab controller={controller} />
             )}
 
             {/* Requests Tab */}
-            {activeTab === 'requests' && (
+            {ui.activeTab === 'requests' && (
               <RequestsTab controller={controller} />
             )}
 
             {/* Activity Tab */}
-            {activeTab === 'activity' && (
+            {ui.activeTab === 'activity' && (
               <ActivityTab controller={controller} />
             )}
 
             {/* Settings Tab */}
-            {activeTab === 'settings' && (
+            {ui.activeTab === 'settings' && (
               <SettingsTab controller={controller} />
             )}
           </div>

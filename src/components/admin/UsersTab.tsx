@@ -8,14 +8,7 @@ interface UsersTabProps {
 }
 
 export const UsersTab = ({ controller }: UsersTabProps) => {
-  const {
-    users,
-    setSelectedUser,
-    setNewRole,
-    setIsRoleChangeDialogOpen,
-    setNewSubStatus,
-    setIsSubChangeDialogOpen,
-  } = controller;
+  const { data, ui } = controller;
 
   return (
     <TabsContent value="users" className="space-y-4">
@@ -28,7 +21,7 @@ export const UsersTab = ({ controller }: UsersTabProps) => {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {users.map((user) => (
+                  {data.users.map((user) => (
                     <div
                       key={user.id}
                       className="flex items-center justify-between p-4 border border-border rounded-lg"
@@ -44,9 +37,9 @@ export const UsersTab = ({ controller }: UsersTabProps) => {
                         <Select
                           value={user.role}
                           onValueChange={(value) => {
-                            setSelectedUser(user);
-                            setNewRole(value);
-                            setIsRoleChangeDialogOpen(true);
+                            ui.setSelectedUser(user);
+                            ui.setNewRole(value);
+                            ui.setIsRoleChangeDialogOpen(true);
                           }}
                         >
                           <SelectTrigger className="w-[100px]">
@@ -60,9 +53,9 @@ export const UsersTab = ({ controller }: UsersTabProps) => {
                         <Select
                           value={user.subscription_status as string}
                           onValueChange={(value) => {
-                            setSelectedUser(user);
-                            setNewSubStatus(value);
-                            setIsSubChangeDialogOpen(true);
+                            ui.setSelectedUser(user);
+                            ui.setNewSubStatus(value);
+                            ui.setIsSubChangeDialogOpen(true);
                           }}
                         >
                           <SelectTrigger className="w-[120px]">
@@ -77,7 +70,7 @@ export const UsersTab = ({ controller }: UsersTabProps) => {
                       </div>
                     </div>
                   ))}
-                  {users.length === 0 && (
+                  {data.users.length === 0 && (
                     <div className="text-center py-8 text-muted-foreground">
                       No users found
                     </div>

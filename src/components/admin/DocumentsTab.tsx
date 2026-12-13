@@ -11,7 +11,7 @@ interface DocumentsTabProps {
 }
 
 export const DocumentsTab = ({ controller }: DocumentsTabProps) => {
-  const { documents, handleViewCertificate, handleRebuildCompletedDocument } = controller;
+  const { data, actions } = controller;
 
   return (
     <TabsContent value="documents" className="space-y-4">
@@ -24,7 +24,7 @@ export const DocumentsTab = ({ controller }: DocumentsTabProps) => {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {documents.map((doc) => (
+                  {data.documents.map((doc) => (
                     <div
                       key={doc.id}
                       className="flex items-center justify-between p-4 border border-border rounded-lg"
@@ -50,7 +50,7 @@ export const DocumentsTab = ({ controller }: DocumentsTabProps) => {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => handleRebuildCompletedDocument(doc)}
+                              onClick={() => actions.handleRebuildCompletedDocument(doc)}
                             >
                               <RefreshCw className="h-4 w-4 mr-2" />
                               Rebuild
@@ -58,7 +58,7 @@ export const DocumentsTab = ({ controller }: DocumentsTabProps) => {
                             <Button 
                               variant="default" 
                               size="sm"
-                              onClick={() => handleViewCertificate(doc.id)}
+                              onClick={() => actions.handleViewCertificate(doc.id)}
                             >
                               <FileSignature className="w-4 h-4 mr-2" />
                               Certificate
@@ -68,7 +68,7 @@ export const DocumentsTab = ({ controller }: DocumentsTabProps) => {
                       </div>
                     </div>
                   ))}
-                  {documents.length === 0 && (
+                  {data.documents.length === 0 && (
                     <div className="text-center py-8 text-muted-foreground">
                       No documents found
                     </div>

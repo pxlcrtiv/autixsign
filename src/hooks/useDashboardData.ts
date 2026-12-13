@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/pages/supabase';
+import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from "@/hooks/use-toast";
-import { documentLimitFor } from "@/lib/planLimits";
+import { subscriptionProgress } from "@/lib/subscriptionProgress";
 import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
 import { downloadUrl } from '@/lib/download';
 import { getErrorMessage } from '@/lib/errorHandler';
@@ -464,8 +464,7 @@ export const useDashboardData = () => {
 
   const getSubscriptionProgress = () => {
     if (!profile) return 0;
-    const maxDocuments = documentLimitFor(profile.subscription_status);
-    return Math.min((documents.length / maxDocuments) * 100, 100);
+    return subscriptionProgress(documents.length, profile.subscription_status);
   };
 
   const getDocumentPreviewUrl = (doc: Document): string => {
@@ -477,44 +476,13 @@ export const useDashboardData = () => {
   };
 
   return {
-    user,
-    activeTab,
-    setActiveTab,
-    profile,
-    documents,
-    totalDocuments,
-    currentPage,
-    pageSize,
-    totalPages,
-    signatureRequests,
-    loading,
-    editDialogOpen,
-    setEditDialogOpen,
-    editForm,
-    setEditForm,
-    certificateModalOpen,
-    setCertificateModalOpen,
-    selectedCertificate,
-    verifying,
-    searchQuery,
-    setSearchQuery,
-    statusFilter,
-    setStatusFilter,
-    previewModalOpen,
-    setPreviewModalOpen,
-    selectedDocument,
-    setSelectedDocument,
-    handlePageChange,
-    handleDownloadDocument,
-    handleDownloadSignedDocument,
-    handleEditProfile,
-    handleSignOut,
-    handleResendRequest,
-    handleVoidRequest,
-    handleValidateSignature,
-    handleVerifyCertificate,
-    getSubscriptionProgress,
-    getDocumentPreviewUrl,
+    data: { user, profile, documents, totalDocuments, currentPage, pageSize, totalPages, signatureRequests, loading },
+    filters: { searchQuery, setSearchQuery, statusFilter, setStatusFilter },
+    ui: { activeTab, setActiveTab, editDialogOpen, setEditDialogOpen, editForm, setEditForm, previewModalOpen, setPreviewModalOpen, selectedDocument, setSelectedDocument },
+    // Exactly the shared CertificateModal's CertificateModalController
+  // (src/components/certificate/CertificateModal.tsx) — keep the two in sync.
+  certificate: { certificateModalOpen, setCertificateModalOpen, selectedCertificate, verifying, handleVerifyCertificate },
+    actions: { handlePageChange, handleDownloadDocument, handleDownloadSignedDocument, handleEditProfile, handleSignOut, handleResendRequest, handleVoidRequest, handleValidateSignature, getSubscriptionProgress, getDocumentPreviewUrl },
   };
 };
 

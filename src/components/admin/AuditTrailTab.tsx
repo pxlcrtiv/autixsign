@@ -22,7 +22,7 @@ export const AuditTrailTab = ({ controller }: AuditTrailTabProps) => {
     // a multi-second await is reliably swallowed by popup blockers.
     const win = window.open('', '_blank', 'noopener');
     try {
-      const url = await handleGenerateAuditTrail(selectedRequestId);
+      const url = await actions.handleGenerateAuditTrail(filters.selectedRequestId);
       if (url && win) {
         win.location.href = url;
       } else if (win) {
@@ -53,23 +53,7 @@ function getActionIcon(action: string) {
       return <Activity className="w-4 h-4 text-blue-500" />;
   }
 }
-  const {
-    logFilter,
-    setLogFilter,
-    dateRange,
-    setDateRange,
-    selectedRequestId,
-    handleGenerateAuditTrail,
-    setSelectedRequestId,
-    requestIds,
-    searchQuery,
-    setSearchQuery,
-    fetchAuditLogs,
-    resetFilters,
-    auditLogs,
-    loadingLogs,
-    formatDate,
-  } = controller;
+  const { data, filters, actions } = controller;
 
   return (
     <TabsContent value="audit-trail" className="space-y-4">
@@ -85,7 +69,7 @@ function getActionIcon(action: string) {
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-muted-foreground">Filter by Action</label>
-                    <Select value={logFilter} onValueChange={setLogFilter}>
+                    <Select value={filters.logFilter} onValueChange={filters.setLogFilter}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select action type" />
                       </SelectTrigger>
@@ -100,7 +84,7 @@ function getActionIcon(action: string) {
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-muted-foreground">Date Range</label>
-                    <Select value={dateRange} onValueChange={setDateRange}>
+                    <Select value={filters.dateRange} onValueChange={filters.setDateRange}>
                       <SelectTrigger>
                         <SelectValue placeholder="Select date range" />
                       </SelectTrigger>
@@ -115,13 +99,13 @@ function getActionIcon(action: string) {
                   </div>
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-muted-foreground">Request ID</label>
-                    <Select value={selectedRequestId} onValueChange={setSelectedRequestId}>
+                    <Select value={filters.selectedRequestId} onValueChange={filters.setSelectedRequestId}>
                       <SelectTrigger>
                         <SelectValue placeholder="All requests" />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All requests</SelectItem>
-                        {requestIds.map(req => (
+                        {data.requestIds.map(req => (
                           <SelectItem key={req.id} value={req.id}>
                             {req.title}
                           </SelectItem>
@@ -132,7 +116,7 @@ function getActionIcon(action: string) {
                     <Button
                       size="sm"
                       variant="outline"
-                      disabled={selectedRequestId === 'all' || exporting}
+                      disabled={filters.selectedRequestId === 'all' || exporting}
                       onClick={handleExport}
                     >
                       {exporting ? 'Generating…' : 'Export audit trail PDF'}
@@ -144,14 +128,14 @@ function getActionIcon(action: string) {
                       <input
                         type="text"
                         placeholder="Search logs..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        value={filters.searchQuery}
+                        onChange={(e) => filters.setSearchQuery(e.target.value)}
                         className="flex-1 border border-border rounded-l-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                       />
                       <Button 
                         variant="default" 
                         className="rounded-l-none"
-                        onClick={fetchAuditLogs}
+                        onClick={actions.fetchAuditLogs}
                       >
                         <Search className="w-4 h-4" />
                       </Button>
@@ -160,12 +144,12 @@ function getActionIcon(action: string) {
                 </div>
                 
                 <div className="flex justify-between mb-4">
-                  <Button variant="outline" onClick={resetFilters}>
+                  <Button variant="outline" onClick={filters.resetFilters}>
                     <Filter className="w-4 h-4 mr-2" />
                     Reset Filters
                   </Button>
                   <div className="text-sm text-muted-foreground">
-                    Showing {auditLogs.length} logs
+                    Showing {data.auditLogs.length} logs
                   </div>
                 </div>
                 
@@ -182,24 +166,24 @@ function getActionIcon(action: string) {
                       </tr>
                     </thead>
                     <tbody>
-                      {loadingLogs ? (
+                      {data.loadingLogs ? (
                         <tr>
                           <td colSpan={5} className="py-8 text-center">
                             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
                             <p className="mt-2 text-sm text-muted-foreground">Loading logs...</p>
                           </td>
                         </tr>
-                      ) : auditLogs.length === 0 ? (
+                      ) : data.auditLogs.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-8 text-center text-muted-foreground">
                             No audit logs found
                           </td>
                         </tr>
                       ) : (
-                        auditLogs.map((log) => (
+                        data.auditLogs.map((log) => (
                           <tr key={log.id} className="border-b border-border hover:bg-background/50">
                             <td className="py-3 px-4 text-sm text-muted-foreground">
-                              {formatDate(log.created_at)}
+                              {actions.formatDate(log.created_at)}
                             </td>
                             <td className="py-3 px-4">
                               <div className="flex items-center space-x-2">

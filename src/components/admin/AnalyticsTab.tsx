@@ -8,7 +8,7 @@ interface AnalyticsTabProps {
 }
 
 export const AnalyticsTab = ({ controller }: AnalyticsTabProps) => {
-  const { analyticsData } = controller;
+  const { data } = controller;
 
   return (
     <TabsContent value="analytics" className="space-y-4">
@@ -20,7 +20,7 @@ export const AnalyticsTab = ({ controller }: AnalyticsTabProps) => {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                {!analyticsData ? (
+                {!data.analyticsData ? (
                   <div className="flex items-center justify-center h-64">
                     <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
                   </div>
@@ -29,7 +29,7 @@ export const AnalyticsTab = ({ controller }: AnalyticsTabProps) => {
                     <div>
                       <h4 className="font-medium text-foreground mb-4">User Growth</h4>
                       <ResponsiveContainer width="100%" height={300}>
-                        <LineChart data={analyticsData.users}>
+                        <LineChart data={data.analyticsData.users}>
                           <CartesianGrid strokeDasharray="3 3" />
                           <XAxis dataKey="day" />
                           <YAxis />
@@ -42,7 +42,7 @@ export const AnalyticsTab = ({ controller }: AnalyticsTabProps) => {
                     <div>
                       <h4 className="font-medium text-foreground mb-4">Document Stats</h4>
                       <ResponsiveContainer width="100%" height={300}>
-                        <LineChart data={analyticsData.documents}>
+                        <LineChart data={data.analyticsData.documents}>
                           <CartesianGrid strokeDasharray="3 3" />
                           <XAxis dataKey="day" />
                           <YAxis />

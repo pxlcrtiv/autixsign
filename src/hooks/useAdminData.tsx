@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
+import { computeAdminStats } from '@/lib/adminStats';
 import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
 import { downloadUrl } from '@/lib/download';
 import {
@@ -207,16 +208,8 @@ export const useAdminData = () => {
       setUsers(usersData || []);
       setDocuments(documentsWithCertType as AdminDocument[]);
 
-      // Calculate stats
-      const activeSubscriptions = usersData?.filter(u => u.subscription_status !== 'free').length || 0;
-      const monthlyRevenue = activeSubscriptions * 40; // Simplified calculation
-
-      setStats({
-        totalUsers: usersData?.length || 0,
-        totalDocuments: documentsWithCertType.length,
-        activeSubscriptions,
-        monthlyRevenue
-      });
+      // Calculate stats (pure, unit-tested — ticket #39 item 2)
+      setStats(computeAdminStats(usersData, documentsWithCertType));
 
       // Get signature request IDs for filtering
       const { data: requestsData } = await supabase
@@ -455,51 +448,13 @@ export const useAdminData = () => {
   };
 
   return {
-    user,
-    stats,
-    users,
-    documents,
-    auditLogs,
-    loading,
-    loadingLogs,
-    logFilter,
-    setLogFilter,
-    searchQuery,
-    setSearchQuery,
-    dateRange,
-    setDateRange,
-    selectedRequestId,
-    setSelectedRequestId,
-    requestIds,
-    certificateModalOpen,
-    setCertificateModalOpen,
-    selectedCertificate,
-    verifying,
-    selectedUser,
-    setSelectedUser,
-    newRole,
-    setNewRole,
-    isRoleChangeDialogOpen,
-    setIsRoleChangeDialogOpen,
-    newSubStatus,
-    setNewSubStatus,
-    isSubChangeDialogOpen,
-    setIsSubChangeDialogOpen,
-    activeTab,
-    setActiveTab,
-    analyticsData,
-    handleSubscriptionChange,
-    handleRoleChange,
-    fetchAdminData,
-    fetchAnalyticsData,
-    fetchAuditLogs,
-    resetFilters,
-    handleGenerateAuditTrail,
-    handleViewCertificate,
-    handleVerifyCertificate,
-    handleRebuildCompletedDocument,
-    formatDate,
-    handleSignOut,
+    data: { user, stats, users, documents, auditLogs, loading, loadingLogs, analyticsData, requestIds },
+    filters: { logFilter, setLogFilter, searchQuery, setSearchQuery, dateRange, setDateRange, selectedRequestId, setSelectedRequestId, resetFilters },
+    ui: { activeTab, setActiveTab, selectedUser, setSelectedUser, newRole, setNewRole, isRoleChangeDialogOpen, setIsRoleChangeDialogOpen, newSubStatus, setNewSubStatus, isSubChangeDialogOpen, setIsSubChangeDialogOpen },
+    // Exactly the shared CertificateModal's CertificateModalController
+  // (src/components/certificate/CertificateModal.tsx) — keep the two in sync.
+  certificate: { certificateModalOpen, setCertificateModalOpen, selectedCertificate, verifying, handleVerifyCertificate },
+    actions: { handleSubscriptionChange, handleRoleChange, fetchAdminData, fetchAnalyticsData, fetchAuditLogs, handleGenerateAuditTrail, handleViewCertificate, handleRebuildCompletedDocument, formatDate, handleSignOut },
   };
 };
 

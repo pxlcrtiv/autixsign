@@ -9,29 +9,13 @@ import { UsersTab } from '@/components/admin/UsersTab';
 import { DocumentsTab } from '@/components/admin/DocumentsTab';
 import { AuditTrailTab } from '@/components/admin/AuditTrailTab';
 import { AnalyticsTab } from '@/components/admin/AnalyticsTab';
-import { CertificateModal } from '@/components/admin/CertificateModal';
+import { CertificateModal } from '@/components/certificate/CertificateModal';
 
 const AdminDashboard = () => {
   const controller = useAdminData();
-  const {
-    user,
-    stats,
-    loading,
-    activeTab,
-    setActiveTab,
-    selectedUser,
-    newRole,
-    isRoleChangeDialogOpen,
-    setIsRoleChangeDialogOpen,
-    newSubStatus,
-    isSubChangeDialogOpen,
-    setIsSubChangeDialogOpen,
-    handleSubscriptionChange,
-    handleRoleChange,
-    handleSignOut,
-  } = controller;
+  const { data, ui, actions } = controller;
 
-  if (loading) {
+  if (data.loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
@@ -58,8 +42,8 @@ const AdminDashboard = () => {
             </nav>
           </div>
           <div className="flex items-center space-x-4">
-            <span className="text-sm text-muted-foreground">Welcome, {user?.email}</span>
-            <Button variant="outline" onClick={handleSignOut}>
+            <span className="text-sm text-muted-foreground">Welcome, {data.user?.email}</span>
+            <Button variant="outline" onClick={actions.handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />
               Sign Out
             </Button>
@@ -76,7 +60,7 @@ const AdminDashboard = () => {
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">{stats.totalUsers}</div>
+              <div className="text-2xl font-bold text-foreground">{data.stats.totalUsers}</div>
             </CardContent>
           </Card>
           
@@ -86,7 +70,7 @@ const AdminDashboard = () => {
               <FileText className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">{stats.totalDocuments}</div>
+              <div className="text-2xl font-bold text-foreground">{data.stats.totalDocuments}</div>
             </CardContent>
           </Card>
           
@@ -96,7 +80,7 @@ const AdminDashboard = () => {
               <Activity className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">{stats.activeSubscriptions}</div>
+              <div className="text-2xl font-bold text-foreground">{data.stats.activeSubscriptions}</div>
             </CardContent>
           </Card>
           
@@ -106,13 +90,13 @@ const AdminDashboard = () => {
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-foreground">${stats.monthlyRevenue}</div>
+              <div className="text-2xl font-bold text-foreground">${data.stats.monthlyRevenue}</div>
             </CardContent>
           </Card>
         </div>
 
         {/* Tabs for different admin views */}
-        <Tabs defaultValue="users" value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <Tabs defaultValue="users" value={ui.activeTab} onValueChange={ui.setActiveTab} className="space-y-4">
           <TabsList>
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="documents">Documents</TabsTrigger>
@@ -129,39 +113,43 @@ const AdminDashboard = () => {
           <AuditTrailTab controller={controller} />
         </Tabs>
 
-        <Dialog open={isSubChangeDialogOpen} onOpenChange={setIsSubChangeDialogOpen}>
+        <Dialog open={ui.isSubChangeDialogOpen} onOpenChange={ui.setIsSubChangeDialogOpen}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Confirm Subscription Change</DialogTitle>
               <DialogDescription>
-                Are you sure you want to change the subscription for <strong>{selectedUser?.email}</strong> to <strong>{newSubStatus}</strong>?
+                Are you sure you want to change the subscription for <strong>{ui.selectedUser?.email}</strong> to <strong>{ui.newSubStatus}</strong>?
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsSubChangeDialogOpen(false)}>Cancel</Button>
-              <Button onClick={handleSubscriptionChange}>Confirm</Button>
+              <Button variant="outline" onClick={() => ui.setIsSubChangeDialogOpen(false)}>Cancel</Button>
+              <Button onClick={actions.handleSubscriptionChange}>Confirm</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
         {/* Role Change Confirmation Modal */}
-        <Dialog open={isRoleChangeDialogOpen} onOpenChange={setIsRoleChangeDialogOpen}>
+        <Dialog open={ui.isRoleChangeDialogOpen} onOpenChange={ui.setIsRoleChangeDialogOpen}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Confirm Role Change</DialogTitle>
               <DialogDescription>
-                Are you sure you want to change the role for <strong>{selectedUser?.email}</strong> to <strong>{newRole}</strong>?
+                Are you sure you want to change the role for <strong>{ui.selectedUser?.email}</strong> to <strong>{ui.newRole}</strong>?
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsRoleChangeDialogOpen(false)}>Cancel</Button>
-              <Button onClick={handleRoleChange}>Confirm</Button>
+              <Button variant="outline" onClick={() => ui.setIsRoleChangeDialogOpen(false)}>Cancel</Button>
+              <Button onClick={actions.handleRoleChange}>Confirm</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
         {/* Certificate Modal */}
-        <CertificateModal controller={controller} />
+        <CertificateModal
+        controller={controller.certificate}
+        description="View detailed information about the document certificate"
+        showExtendedDetails
+      />
       </div>
     </div>
   );

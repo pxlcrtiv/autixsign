@@ -9,53 +9,63 @@ import { MemoryRouter } from 'react-router-dom';
 
 const { controllerFixture } = vi.hoisted(() => ({
   controllerFixture: {
-    user: { email: 'admin@example.com' },
-    stats: {
-      totalUsers: 0,
-      totalDocuments: 0,
-      activeSubscriptions: 0,
-      monthlyRevenue: 0,
+    data: {
+      user: { email: 'admin@example.com' },
+      stats: {
+        totalUsers: 0,
+        totalDocuments: 0,
+        activeSubscriptions: 0,
+        monthlyRevenue: 0,
+      },
+      loading: false,
+      loadingLogs: false,
+      users: [],
+      documents: [],
+      auditLogs: [],
+      requestIds: [] as Array<{ id: string; title: string }>,
+      analyticsData: null,
     },
-    loading: false,
-    loadingLogs: false,
-    users: [],
-    documents: [],
-    auditLogs: [],
-    requestIds: [] as Array<{ id: string; title: string }>,
-    analyticsData: null,
-    selectedCertificate: null,
-    selectedUser: null,
-    verifying: false,
-    certificateModalOpen: false,
-    isRoleChangeDialogOpen: false,
-    isSubChangeDialogOpen: false,
-    logFilter: 'all',
-    searchQuery: '',
-    dateRange: '7d',
-    selectedRequestId: '',
-    newRole: '',
-    newSubStatus: '',
-    setLogFilter: vi.fn(),
-    setSearchQuery: vi.fn(),
-    setDateRange: vi.fn(),
-    setSelectedRequestId: vi.fn(),
-    setSelectedUser: vi.fn(),
-    setNewRole: vi.fn(),
-    setIsRoleChangeDialogOpen: vi.fn(),
-    setNewSubStatus: vi.fn(),
-    setIsSubChangeDialogOpen: vi.fn(),
-    setCertificateModalOpen: vi.fn(),
-    handleSubscriptionChange: vi.fn(),
-    handleRoleChange: vi.fn(),
-    fetchAdminData: vi.fn(),
-    fetchAnalyticsData: vi.fn(),
-    fetchAuditLogs: vi.fn(),
-    resetFilters: vi.fn(),
-    handleViewCertificate: vi.fn(),
-    handleVerifyCertificate: vi.fn(),
-    formatDate: vi.fn(),
-    handleSignOut: vi.fn(),
-    handleGenerateAuditTrail: vi.fn().mockResolvedValue('https://cdn.example/audit.pdf'),
+    filters: {
+      logFilter: 'all',
+      searchQuery: '',
+      dateRange: '7d',
+      selectedRequestId: '',
+      setLogFilter: vi.fn(),
+      setSearchQuery: vi.fn(),
+      setDateRange: vi.fn(),
+      setSelectedRequestId: vi.fn(),
+      resetFilters: vi.fn(),
+    },
+    ui: {
+      selectedUser: null,
+      isRoleChangeDialogOpen: false,
+      isSubChangeDialogOpen: false,
+      newRole: '',
+      newSubStatus: '',
+      setSelectedUser: vi.fn(),
+      setNewRole: vi.fn(),
+      setIsRoleChangeDialogOpen: vi.fn(),
+      setNewSubStatus: vi.fn(),
+      setIsSubChangeDialogOpen: vi.fn(),
+    },
+    certificate: {
+      selectedCertificate: null,
+      verifying: false,
+      certificateModalOpen: false,
+      setCertificateModalOpen: vi.fn(),
+      handleVerifyCertificate: vi.fn(),
+    },
+    actions: {
+      handleSubscriptionChange: vi.fn(),
+      handleRoleChange: vi.fn(),
+      fetchAdminData: vi.fn(),
+      fetchAnalyticsData: vi.fn(),
+      fetchAuditLogs: vi.fn(),
+      handleViewCertificate: vi.fn(),
+      formatDate: vi.fn(),
+      handleSignOut: vi.fn(),
+      handleGenerateAuditTrail: vi.fn().mockResolvedValue('https://cdn.example/audit.pdf'),
+    },
   },
 }));
 
@@ -64,7 +74,7 @@ vi.mock('@/hooks/useAdminData', async () => {
   return {
     useAdminData: () => {
       const [activeTab, setActiveTab] = useState('users');
-      return { ...controllerFixture, activeTab, setActiveTab };
+      return { ...controllerFixture, ui: { ...controllerFixture.ui, activeTab, setActiveTab } };
     },
   };
 });
@@ -132,11 +142,11 @@ describe('AdminDashboard sections (ticket #25)', () => {
   it('exports an audit trail PDF for the selected request (ticket #41)', async () => {
     const fakeWin = { location: { href: '' }, close: vi.fn() };
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => fakeWin as unknown as Window);
-    const previousRequest = controllerFixture.selectedRequestId;
-    const previousIds = controllerFixture.requestIds;
-    controllerFixture.selectedRequestId = 'req-1';
-    controllerFixture.requestIds = [{ id: 'req-1', title: 'Contract' }];
-    controllerFixture.handleGenerateAuditTrail.mockClear();
+    const previousRequest = controllerFixture.filters.selectedRequestId;
+    const previousIds = controllerFixture.data.requestIds;
+    controllerFixture.filters.selectedRequestId = 'req-1';
+    controllerFixture.data.requestIds = [{ id: 'req-1', title: 'Contract' }];
+    controllerFixture.actions.handleGenerateAuditTrail.mockClear();
 
     try {
       renderPage();
@@ -147,13 +157,13 @@ describe('AdminDashboard sections (ticket #25)', () => {
       );
 
       await waitFor(() =>
-        expect(controllerFixture.handleGenerateAuditTrail).toHaveBeenCalledWith('req-1')
+        expect(controllerFixture.actions.handleGenerateAuditTrail).toHaveBeenCalledWith('req-1')
       );
       expect(openSpy).toHaveBeenCalledWith('', '_blank', 'noopener');
       await waitFor(() => expect(fakeWin.location.href).toBe('https://cdn.example/audit.pdf'));
     } finally {
-      controllerFixture.selectedRequestId = previousRequest;
-      controllerFixture.requestIds = previousIds;
+      controllerFixture.filters.selectedRequestId = previousRequest;
+      controllerFixture.data.requestIds = previousIds;
       openSpy.mockRestore();
     }
   });

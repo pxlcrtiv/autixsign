@@ -5,10 +5,7 @@ import type { DashboardController } from '@/hooks/useDashboardData';
 import EditProfileDialog from './EditProfileDialog';
 
 const SettingsTab = ({ controller }: { controller: DashboardController }) => {
-  const {
-    profile,
-    setEditDialogOpen,
-  } = controller;
+  const { data, ui } = controller;
 
   return (
     <>
@@ -23,28 +20,28 @@ const SettingsTab = ({ controller }: { controller: DashboardController }) => {
                       <div>
                         <label className="text-sm font-medium text-foreground">Full Name</label>
                         <p className="text-sm text-muted-foreground mt-1">
-                          {profile?.full_name || 'Not set'}
+                          {data.profile?.full_name || 'Not set'}
                         </p>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-foreground">Email</label>
-                        <p className="text-sm text-muted-foreground mt-1">{profile?.email}</p>
+                        <p className="text-sm text-muted-foreground mt-1">{data.profile?.email}</p>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-foreground">Company</label>
                         <p className="text-sm text-muted-foreground mt-1">
-                          {profile?.company || 'Not set'}
+                          {data.profile?.company || 'Not set'}
                         </p>
                       </div>
                       <div>
                         <label className="text-sm font-medium text-foreground">Subscription</label>
                         <p className="text-sm text-muted-foreground mt-1 capitalize">
-                          {profile?.subscription_status || 'free'} Plan
+                          {data.profile?.subscription_status || 'free'} Plan
                         </p>
                       </div>
                     </div>
                     <div className="pt-4 border-t border-border">
-                      <Button variant="outline" onClick={() => setEditDialogOpen(true)}>
+                      <Button variant="outline" onClick={() => ui.setEditDialogOpen(true)}>
                         <Settings className="w-4 h-4 mr-2" />
                         Edit Profile
                       </Button>

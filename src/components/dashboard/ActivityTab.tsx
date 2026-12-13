@@ -2,7 +2,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import type { DashboardController } from '@/hooks/useDashboardData';
 
 const ActivityTab = ({ controller }: { controller: DashboardController }) => {
-  const { documents } = controller;
+  const { data } = controller;
 
   return (
     <div className="space-y-4">
@@ -13,7 +13,7 @@ const ActivityTab = ({ controller }: { controller: DashboardController }) => {
                   </CardHeader>
                   <CardContent>
                     <div className="space-y-4">
-                      {documents.map((doc) => (
+                      {data.documents.map((doc) => (
                         <div key={doc.id} className="flex items-start space-x-4">
                           <div className="w-2 h-2 bg-primary rounded-full mt-2"></div>
                           <div className="flex-1">
@@ -26,7 +26,7 @@ const ActivityTab = ({ controller }: { controller: DashboardController }) => {
                           </div>
                         </div>
                       ))}
-                      {documents.length === 0 && (
+                      {data.documents.length === 0 && (
                         <p className="text-center text-muted-foreground py-4">
                           No recent activity
                         </p>

@@ -6,11 +6,7 @@ import { Link } from "react-router-dom";
 import type { DashboardController } from '@/hooks/useDashboardData';
 
 const RequestsTab = ({ controller }: { controller: DashboardController }) => {
-  const {
-    signatureRequests,
-    handleResendRequest,
-    handleVoidRequest,
-  } = controller;
+  const { data, actions } = controller;
 
   return (
     <div className="space-y-4">
@@ -25,7 +21,7 @@ const RequestsTab = ({ controller }: { controller: DashboardController }) => {
                 </div>
                 
                 <div className="space-y-4">
-                  {signatureRequests.map((request) => (
+                  {data.signatureRequests.map((request) => (
                     <Card key={request.id} className="bg-gradient-card shadow-card">
                       <CardHeader className="pb-2">
                         <div className="flex justify-between items-start">
@@ -56,7 +52,7 @@ const RequestsTab = ({ controller }: { controller: DashboardController }) => {
                           <div className="flex justify-end space-x-2">
                             {request.status !== 'completed' && (
                               <>
-                                <Button variant="outline" size="sm" onClick={() => handleResendRequest(request.id)}>
+                                <Button variant="outline" size="sm" onClick={() => actions.handleResendRequest(request.id)}>
                                   <Send className="w-4 h-4 mr-1" />
                                   Resend
                                 </Button>
@@ -64,7 +60,7 @@ const RequestsTab = ({ controller }: { controller: DashboardController }) => {
                                   variant="outline" 
                                   size="sm" 
                                   className="text-red-500 hover:text-red-600 hover:bg-red-50"
-                                  onClick={() => handleVoidRequest(request.id)}
+                                  onClick={() => actions.handleVoidRequest(request.id)}
                                 >
                                   <X className="w-4 h-4 mr-1" />
                                   Void
@@ -77,7 +73,7 @@ const RequestsTab = ({ controller }: { controller: DashboardController }) => {
                     </Card>
                   ))}
                   
-                  {signatureRequests.length === 0 && (
+                  {data.signatureRequests.length === 0 && (
                     <Card className="bg-gradient-card shadow-card">
                       <CardContent className="text-center py-12">
                         <FileSignature className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
