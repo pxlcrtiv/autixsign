@@ -27,6 +27,9 @@ async function fetchFileFromStorage(bucket: string, path: string): Promise<Uint8
 }
 
 // Function to upload a file to Supabase Storage
+/** Signed-URL lifetime for audit-trail downloads (7 days). */
+const SIGNED_URL_TTL_SECONDS = 7 * 24 * 3600;
+
 async function uploadFileToStorage(
   bucket: string,
   path: string,
@@ -45,13 +48,18 @@ async function uploadFileToStorage(
     throw new Error(`Failed to upload file: ${error.message}`);
   }
 
-  // Generate a public URL for the uploaded file
-  const { data: { publicUrl } } = supabase
+  // The bucket is private (audit trails contain PII) — hand back a
+  // short-lived signed URL instead of a public one that would 403.
+  const { data: signed, error: signError } = await supabase
     .storage
     .from(bucket)
-    .getPublicUrl(path);
+    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
-  return publicUrl;
+  if (signError || !signed) {
+    throw new Error(signError?.message ?? 'Could not create signed URL');
+  }
+
+  return signed.signedUrl;
 }
 
 // Function to format dates consistently
@@ -68,7 +76,6 @@ function formatDate(dateString: string): string {
 interface AuditTrailRequestDetails {
   title: string | null;
   created_at: string | null;
-  sent_at: string | null;
   completed_at: string | null;
   status: string | null;
 }
@@ -176,7 +183,6 @@ async function generateAuditTrailPdf(
       { label: 'Document Title:', value: requestDetails.title || 'N/A' },
       { label: 'Document ID:', value: signatureRequestId },
       { label: 'Created Date:', value: requestDetails.created_at ? formatDate(requestDetails.created_at) : 'N/A' },
-      { label: 'Sent Date:', value: requestDetails.sent_at ? formatDate(requestDetails.sent_at) : 'N/A' },
       { label: 'Completed Date:', value: requestDetails.completed_at ? formatDate(requestDetails.completed_at) : 'N/A' },
       { label: 'Status:', value: requestDetails.status || 'N/A' },
     ];
@@ -413,7 +419,7 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
     // Get signature request details
     const { data: signatureRequest, error: requestError } = await supabase
       .from('signature_requests')
-      .select('id, title, created_at, sent_at, completed_at, status, sender_id, message')
+      .select('id, title, created_at, completed_at, status, sender_id, message')
       .eq('id', signatureRequestId)
       .single();
 
@@ -423,11 +429,15 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
     }
 
     // Get sender details
-    const { data: sender, error: senderError } = await supabase
-      .from('users')
-      .select('id, full_name, email')
-      .eq('id', signatureRequest.sender_id)
+    const { data: senderRow, error: senderError } = await supabase
+      .from('profiles')
+      .select('user_id, full_name, email')
+      .eq('user_id', signatureRequest.sender_id)
       .single();
+    // PostgREST select has no AS-aliasing — map the row explicitly.
+    const sender = senderRow
+      ? { id: senderRow.user_id, full_name: senderRow.full_name, email: senderRow.email }
+      : null;
 
     if (senderError && !sender) {
       console.error('Failed to fetch sender details:', senderError);
@@ -448,8 +458,8 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
     // Get audit logs
     const { data: auditLogs, error: auditLogsError } = await supabase
       .from('audit_logs')
-      .select('id, action, entity_type, entity_id, user_id, ip_address, created_at, details')
-      .eq('entity_id', signatureRequestId)
+      .select('id, action, user_id, ip_address, created_at, details')
+      .eq('signature_request_id', signatureRequestId)
       .order('created_at', { ascending: true });
 
     if (auditLogsError && (!auditLogs || auditLogs.length === 0)) {
@@ -482,19 +492,20 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
       await supabase
         .from('signature_requests')
         .update({
-          audit_trail_url: auditTrailUrl
+          audit_trail_path: auditTrailPath
         })
         .eq('id', signatureRequestId);
 
       // Log audit trail generation
       await supabase.from('audit_logs').insert({
+        signature_request_id: signatureRequestId,
         action: 'audit_trail_generated',
-        entity_type: 'signature_request',
-        entity_id: signatureRequestId,
-        user_id: sender?.id,
-        details: JSON.stringify({
-          auditTrailPath
-        })
+        // 'service-role' is not an auth.users id — never FK a fake value.
+        user_id:
+          specificAuthCheck.userId && specificAuthCheck.userId !== 'service-role'
+            ? specificAuthCheck.userId
+            : null,
+        details: JSON.stringify({ auditTrailPath })
       });
 
       // Add security headers
