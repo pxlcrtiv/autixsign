@@ -30,3 +30,7 @@ dist-ssr
 
 # TypeScript incremental build info (tsc -b)
 *.tsbuildinfo
+
+# e2e artifacts
+test-results/
+playwright-report/
