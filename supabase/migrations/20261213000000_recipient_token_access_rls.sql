@@ -31,10 +31,10 @@ CREATE POLICY "Senders and recipients can view recipients"
     OR request_sender_id(signature_request_id) = auth.uid()
   );
 
--- 2) Tighten UPDATE: senders may update rows of their own request; a
---    recipient may only move their own row to viewed/declined — 'signed' must
---    come from the complete-signature edge function (service role), never a
---    client-side write.
+-- 2) Tighten UPDATE: senders and recipients may update rows of their own
+--    request, but NO authenticated client can write 'signed' — only the
+--    complete-signature edge function (service role) may produce a signature.
+--    Clients may move rows through pending/sent/viewed/declined only.
 DROP POLICY IF EXISTS "Recipients can update their own status" ON public.signature_recipients;
 
 CREATE POLICY "Recipients and senders can update recipient status"
@@ -44,8 +44,9 @@ CREATE POLICY "Recipients and senders can update recipient status"
     OR request_sender_id(signature_request_id) = auth.uid()
   )
   WITH CHECK (
-    request_sender_id(signature_request_id) = auth.uid()
-    OR (user_id = auth.uid() AND status IN ('viewed', 'declined'))
+    (request_sender_id(signature_request_id) = auth.uid()
+      OR user_id = auth.uid())
+    AND status IN ('pending', 'sent', 'viewed', 'declined')
   );
 
 -- 3) Token-validated read for the public signing page: returns exactly one
@@ -80,16 +81,23 @@ $$;
 
 -- 4) Token-validated decline — replaces the anon direct UPDATE the signing
 --    page used to issue. Idempotent: only pending/sent/viewed rows decline.
+--    Expiry matches get_signing_context: an expired request's token declines
+--    nothing (one consistent token→recipient rule).
 CREATE OR REPLACE FUNCTION public.decline_signing(p_token text)
 RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  UPDATE public.signature_recipients
+  UPDATE public.signature_recipients r
   SET status = 'declined'
   WHERE token = p_token
-    AND status IN ('pending', 'sent', 'viewed');
+    AND status IN ('pending', 'sent', 'viewed')
+    AND EXISTS (
+      SELECT 1 FROM public.signature_requests sr
+      WHERE sr.id = r.signature_request_id
+        AND (sr.expires_at IS NULL OR sr.expires_at > now())
+    );
   RETURN FOUND;
 END;
 $$;

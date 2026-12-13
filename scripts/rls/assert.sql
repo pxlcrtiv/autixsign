@@ -50,6 +50,12 @@ DO $$ DECLARE ctx jsonb; BEGIN
   IF ctx IS NOT NULL THEN RAISE EXCEPTION 'FAIL F: expired token returned data'; END IF;
 END $$;
 
+-- F2) expired request's token declines nothing (same expiry rule as the read)
+DO $$ DECLARE ok boolean; BEGIN
+  SELECT public.decline_signing('tok-expired') INTO ok;
+  IF ok THEN RAISE EXCEPTION 'FAIL F2: expired token declined a row'; END IF;
+END $$;
+
 -- G) anon declines with the token (the legitimate public flow)
 DO $$ DECLARE ok boolean; BEGIN
   SELECT public.decline_signing('tok-valid-1') INTO ok;
@@ -87,6 +93,19 @@ DO $$ DECLARE n integer; BEGIN
   IF n <> 2 THEN RAISE EXCEPTION 'FAIL J: sender sees % rows', n; END IF;
 END $$;
 
+-- J2) even the SENDER cannot write 'signed' (only the service role can)
+DO $$ DECLARE n integer; BEGIN
+  BEGIN
+    UPDATE public.signature_recipients
+       SET status = 'signed'
+     WHERE id = 'ffffffff-0000-0000-0000-000000000001';
+    GET DIAGNOSTICS n = ROW_COUNT;
+  EXCEPTION WHEN insufficient_privilege THEN
+    n := 0;
+  END;
+  IF n <> 0 THEN RAISE EXCEPTION 'FAIL J2: sender wrote signed (% rows)', n; END IF;
+END $$;
+
 -- K) an authenticated recipient sees only their own row
 SET request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
 DO $$ DECLARE n integer; BEGIN
@@ -115,6 +134,20 @@ DO $$ DECLARE n integer; BEGIN
    WHERE id = 'ffffffff-0000-0000-0000-000000000002';
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n <> 1 THEN RAISE EXCEPTION 'FAIL M: recipient decline affected % rows', n; END IF;
+END $$;
+
+RESET ROLE;
+
+-- N) the service role (the complete-signature edge function's identity) CAN
+--    write 'signed' — the one legitimate signature path, modelled at the
+--    database layer where the harness can reach it.
+SET ROLE service_role;
+DO $$ DECLARE n integer; BEGIN
+  UPDATE public.signature_recipients
+     SET status = 'signed'
+   WHERE id = 'ffffffff-0000-0000-0000-000000000001';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 1 THEN RAISE EXCEPTION 'FAIL N: service role could not sign (% rows)', n; END IF;
 END $$;
 
 RESET ROLE;
