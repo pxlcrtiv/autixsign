@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "@supabase/supabase-js";
-import { Resend } from 'resend';
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { createResendClient, EMAIL_SKIP_REASON } from "../_shared/resend.ts";
 import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import { resolveUserByToken } from "../_shared/auth.ts";
@@ -17,7 +17,9 @@ const supabaseAdmin = createClient(
   }
 );
 
-const resend = new Resend(Deno.env.get('RESEND_API_KEY'));
+// Never construct Resend at module scope without a key — the constructor
+// throws and kills the worker (see _shared/resend.ts).
+const resend = createResendClient();
 
 // Request body accepted by this endpoint
 interface ResendSignatureRequestBody {
@@ -129,6 +131,7 @@ const resendSignatureRequest = async (requestId: string, userId: string, recipie
   // Send emails to updated recipients
   const emailPromises = updatedRecipients.map(async (recipient: RecipientRow) => {
     try {
+      if (!resend) throw new Error(EMAIL_SKIP_REASON);
       const signUrl = `${Deno.env.get('APP_URL') || 'http://localhost:3000'}/sign/${recipient.token}`;
       
       await resend.emails.send({

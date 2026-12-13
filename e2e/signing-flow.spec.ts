@@ -22,30 +22,47 @@ test.describe('Document Signing Flow', () => {
     context = await browser.newContext();
     page = await context.newPage();
     
-    // Log in before running the tests
+    // Provision the account: SIGN UP first (the old logic always took the
+    // sign-in branch because the Sign In tab trigger is always visible —
+    // and the signup form requires a full name since ticket #24's gate).
     await page.goto('/auth');
     await page.waitForLoadState('networkidle');
-    
-    // Check if we need to sign in or sign up
-    const signInButton = page.locator('button:has-text("Sign In")');
-    const signUpButton = page.locator('button:has-text("Sign Up")');
-    
-    if (await signInButton.isVisible()) {
-      await signInButton.click();
-      await page.waitForLoadState('networkidle');
-      await page.fill('input[type="email"]', TEST_USER_EMAIL);
-      await page.fill('input[type="password"]', TEST_USER_PASSWORD);
-      await page.click('button[type="submit"]');
-    } else if (await signUpButton.isVisible()) {
-      await signUpButton.click();
-      await page.waitForLoadState('networkidle');
-      await page.fill('input[type="email"]', TEST_USER_EMAIL);
-      await page.fill('input[type="password"]', TEST_USER_PASSWORD);
-      await page.click('button[type="submit"]');
+
+    await page.getByRole('tab', { name: 'Sign Up' }).click();
+    await page.fill('#signup-name', 'Test User');
+    await page.fill('#signup-email', TEST_USER_EMAIL);
+    await page.fill('#signup-password', TEST_USER_PASSWORD);
+    await page.click('button:has-text("Create Account")');
+
+    // Success navigates to /dashboard. A repeat run hits "already
+    // registered" — but ANY other failure must fail loudly instead of being
+    // mistaken for "account exists" (the old check did exactly that).
+    const reachedDashboard = await page
+      .waitForURL(/.*\/dashboard/, { timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+
+    if (!reachedDashboard) {
+      const errorText = (
+        await page
+          .locator('[role="alert"], [class*="destructive"]')
+          .allTextContents()
+          .catch(() => [] as string[])
+      ).join(' | ');
+      if (!/already|exist/i.test(errorText)) {
+        throw new Error(
+          `Signup neither reached the dashboard nor reported an existing account. ` +
+            `url=${page.url()} errors=${errorText || '(none visible)'}`
+        );
+      }
+      // The account already exists (repeat run) — sign in instead.
+      await page.getByRole('tab', { name: 'Sign In' }).click();
+      await page.fill('#signin-email', TEST_USER_EMAIL);
+      await page.fill('#signin-password', TEST_USER_PASSWORD);
+      await page.locator('button[type="submit"]').click();
     }
-    
-    // Wait for navigation to dashboard
-    await page.waitForURL(/.*\/dashboard/, { timeout: 10000 });
+
+    await page.waitForURL(/.*\/dashboard/, { timeout: 20000 });
   });
 
   test.afterAll(async () => {
@@ -63,7 +80,8 @@ test.describe('Document Signing Flow', () => {
     // Check for stats cards
     await expect(page.locator('text=Total Documents')).toBeVisible();
     await expect(page.locator('text=Completed')).toBeVisible();
-    await expect(page.locator('text=Pending')).toBeVisible();
+    // strict mode: 'Pending' matches both the stat card and 'Pending Signatures'
+    await expect(page.getByRole('heading', { name: 'Pending', exact: true })).toBeVisible();
   });
 
   test('should allow a user to upload a document', async () => {
@@ -77,24 +95,27 @@ test.describe('Document Signing Flow', () => {
     await fileInput.setInputFiles(DOCUMENT_TO_UPLOAD);
     
     // Fill in document details
-    await page.fill('input#title', 'Test Contract');
-    await page.fill('textarea#description', 'This is a test contract for E2E testing');
-    
+    // per-file inputs are indexed (title-0, description-0) and the submit
+    // label is dynamic ("Upload 1 Document") — target by shape/role
+    await page.fill('input[id^="title-"]', 'Test Contract');
+    await page.fill('textarea[id^="description-"]', 'This is a test contract for E2E testing');
+
     // Submit the form
-    await page.click('button:has-text("Upload Document")');
-    
-    // Wait for success message
-    await expect(page.locator('text=Document uploaded successfully')).toBeVisible({ timeout: 10000 });
+    await page.locator('button[type="submit"]').click();
+
+    // Wait for success message ("...has been uploaded successfully.")
+    await expect(page.locator('text=uploaded successfully')).toBeVisible({ timeout: 10000 });
   });
 
   test('should allow a user to send a document for signature', async () => {
     await page.goto('/send');
     await page.waitForLoadState('networkidle');
     
-    await expect(page.locator('h1')).toContainText('Send Document for Signature');
+    await expect(page.getByRole('heading', { name: 'Send Document for Signature' })).toBeVisible();
     
-    // Select a document
-    const documentSelect = page.locator('[role="combobox"]');
+    // Select a document — the page has two comboboxes (document + signer
+    // role); the document one comes first
+    const documentSelect = page.locator('[role="combobox"]').first();
     await documentSelect.click();
     await page.waitForTimeout(500);
     
@@ -109,8 +130,10 @@ test.describe('Document Signing Flow', () => {
     
     // Fill in recipient details
     const recipientEmail = `signer-${Date.now()}@example.com`;
-    await page.fill('input[placeholder*="email"]', recipientEmail);
-    await page.fill('input[placeholder*="name"]', 'Test Signer');
+    // recipient inputs are indexed per recipient id; their placeholders
+    // ("john@example.com" / "John Doe") contain neither "email" nor "name"
+    await page.fill('input[id^="recipient-email-"]', recipientEmail);
+    await page.fill('input[id^="recipient-name-"]', 'Test Signer');
     
     // Add a message
     await page.fill('textarea#message', 'Please sign this test document.');
@@ -127,7 +150,7 @@ test.describe('Document Signing Flow', () => {
     await page.waitForLoadState('networkidle');
     
     // Navigate to documents tab
-    await page.click('text=My Documents');
+    await page.getByRole('button', { name: 'My Documents' }).click();
     await page.waitForTimeout(500);
     
     // Check for document cards
@@ -141,6 +164,18 @@ test.describe('Document Signing Flow', () => {
     }
   });
 
+  test('should show the dock navigation while logged in', async () => {
+    await page.goto('/dashboard');
+    await page.waitForLoadState('networkidle');
+
+    // dock items are icon-only; labels live in aria-label (hover tooltip is
+    // the only visual text)
+    await expect(page.getByRole('button', { name: 'My Documents' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Signature Requests' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Recent Activity' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
+  });
+
   test('should allow user to sign out', async () => {
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle');
@@ -152,7 +187,8 @@ test.describe('Document Signing Flow', () => {
     await page.waitForURL(/.*\/auth/, { timeout: 10000 });
     
     // Verify we're on the auth page
-    await expect(page.locator('text=Sign In')).toBeVisible();
+    // strict mode: 'Sign In' matches description, tab and submit button
+    await expect(page.getByRole('tab', { name: 'Sign In' })).toBeVisible();
   });
 });
 
@@ -161,23 +197,26 @@ test.describe('Authentication Flow', () => {
     await page.goto('/auth');
     await page.waitForLoadState('networkidle');
     
-    await expect(page.locator('text=Sign In')).toBeVisible();
-    await expect(page.locator('text=Sign Up')).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Sign In' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Sign Up' })).toBeVisible();
   });
 
   test('should show validation errors for invalid credentials', async ({ page }) => {
     await page.goto('/auth');
     await page.waitForLoadState('networkidle');
     
-    // Click sign in
-    await page.click('button:has-text("Sign In")');
-    await page.waitForTimeout(500);
+    // Sign In is the default tab
     
     // Try to submit without credentials
     await page.click('button[type="submit"]');
     
     // Should show validation errors
-    await expect(page.locator('text=required')).toBeVisible();
+    // Wrong credentials: the app surfaces its own error (empty submits are
+    // blocked by native required-validation and never reach the app)
+    await page.fill('#signin-email', 'nobody@example.com');
+    await page.fill('#signin-password', 'WrongPassword1!');
+    await page.click('button[type="submit"]');
+    await expect(page.locator('[role="alert"]').first()).toBeVisible({ timeout: 15000 });
   });
 
   test('should toggle between sign in and sign up', async ({ page }) => {
@@ -194,7 +233,8 @@ test.describe('Authentication Flow', () => {
     await page.click('button:has-text("Sign In")');
     await page.waitForTimeout(500);
     
-    await expect(page.locator('text=Welcome Back')).toBeVisible();
+    await expect(page.locator('#signin-email')).toBeVisible();
+    await expect(page.locator('button[type="submit"]').last()).toBeVisible();
   });
 });
 
@@ -204,21 +244,20 @@ test.describe('Navigation', () => {
     await page.waitForLoadState('networkidle');
   });
 
-  test('should navigate between pages', async ({ page }) => {
-    // Click on Features
-    await page.click('text=Features');
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(/.*#features/);
-    
-    // Click on Pricing
-    await page.click('text=Pricing');
-    await page.waitForTimeout(500);
-    await expect(page).toHaveURL(/.*#pricing/);
+  test('should scroll to sections when Features/Pricing are clicked', async ({ page }) => {
+    // Navbar buttons scrollIntoView (they are NOT hash links) — assert the
+    // real behaviour: the target section ends up in the viewport.
+    await page.click('button:has-text("Features")');
+    await expect(page.locator('#features')).toBeInViewport();
+
+    await page.click('button:has-text("Pricing")');
+    await expect(page.locator('#pricing')).toBeInViewport();
   });
 
-  test('should display navigation links', async ({ page }) => {
-    await expect(page.locator('text=Dashboard')).toBeVisible();
-    await expect(page.locator('text=Upload')).toBeVisible();
-    await expect(page.locator('text=Billing')).toBeVisible();
+  test('should display the landing navigation', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Features', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pricing', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Contact', exact: true })).toBeVisible();
   });
+
 });

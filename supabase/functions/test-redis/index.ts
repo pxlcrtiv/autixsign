@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { Redis } from 'https://deno.land/x/upstash_redis@v1.19.3/mod.ts';
+import { upstashCommand } from "../_shared/upstash.ts";
 import { corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
 
 
@@ -51,24 +51,20 @@ const handler = async (req: Request) => {
       const startTime = Date.now();
 
       try {
-        // Create Redis client
-        const redis = new Redis({
-          url: redisUrl,
-          token: redisToken,
-        });
-
-        // Test basic operations
+        // Test basic operations over the REST API (shared helper)
+        const call = (command: unknown[]) =>
+          upstashCommand(redisUrl, redisToken, command);
         const testKey = 'test:connection';
         const testValue = `test-${Date.now()}`;
 
         // Set a value
-        await redis.set(testKey, testValue);
-        
+        await call(['set', testKey, testValue]);
+
         // Get the value back
-        const retrievedValue = await redis.get(testKey);
-        
+        const retrievedValue = await call(['get', testKey]);
+
         // Delete the test key
-        await redis.del(testKey);
+        await call(['del', testKey]);
 
         const endTime = Date.now();
         const latency = endTime - startTime;
@@ -114,10 +110,8 @@ const handler = async (req: Request) => {
       }
 
       try {
-        const redis = new Redis({
-          url: redisUrl,
-          token: redisToken,
-        });
+        const call = (command: unknown[]) =>
+          upstashCommand(redisUrl, redisToken, command);
 
         const testIdentifier = `test:${Date.now()}`;
         const limit = 5;
@@ -131,10 +125,10 @@ const handler = async (req: Request) => {
           const key = `ratelimit:${testIdentifier}`;
 
           // Remove old entries
-          await redis.zremrangebyscore(key, 0, windowStart);
+          await call(['zremrangebyscore', key, 0, windowStart]);
 
           // Count current requests
-          const count = await redis.zcard(key);
+          const count = Number((await call(['zcard', key])) ?? 0);
 
           if (count >= limit) {
             results.push({
@@ -145,8 +139,8 @@ const handler = async (req: Request) => {
             });
           } else {
             // Add current request
-            await redis.zadd(key, { score: now, member: `${now}-${Math.random()}` });
-            await redis.expire(key, window);
+            await call(['zadd', key, now, `${now}-${Math.random()}`]);
+            await call(['expire', key, window]);
 
             results.push({
               request: i + 1,
@@ -158,7 +152,7 @@ const handler = async (req: Request) => {
         }
 
         // Clean up
-        await redis.del(`ratelimit:${testIdentifier}`);
+        await call(['del', `ratelimit:${testIdentifier}`]);
 
         return new Response(
           JSON.stringify({

@@ -2,7 +2,7 @@
 // This module extends the existing certificate functionality with additional verification features
 
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.80.0';
 
 /** JSON-serializable certificate payload stored in certificates.certificate_data */
 export type CertificatePayload = Record<string, unknown>;

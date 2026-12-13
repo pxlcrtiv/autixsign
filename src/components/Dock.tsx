@@ -45,12 +45,23 @@ const Dock: React.FC<DockProps> = ({ items, onItemClick, className }) => {
           {items.map((item, index) => (
             <div
               key={item.id}
+              role="button"
+              tabIndex={0}
+              aria-label={item.label}
               className={cn(
                 'p-3 rounded-full relative transition-all duration-200 group',
                 hoveredIndex === index ? 'scale-110' : '',
                 item.active ? 'bg-primary/20 text-primary' : 'hover:bg-white/10'
               )}
               onClick={() => onItemClick(item.id)}
+              onKeyDown={(e) => {
+                // icon-only dock: keyboard users get the same action (a11y
+                // + testability — labels were hover-only before)
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onItemClick(item.id);
+                }
+              }}
               onMouseEnter={() => setHoveredIndex(index)}
               onMouseLeave={() => setHoveredIndex(null)}
             >

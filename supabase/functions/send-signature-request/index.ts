@@ -1,5 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
-import { Resend } from 'resend';
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.80.0';
+import { createResendClient, EMAIL_SKIP_REASON } from "../_shared/resend.ts";
 import { checkRateLimit, sendRateLimitResponse, validateRequestSize } from "../_shared/rateLimiter.ts";
 import { addWatermarkToPdf } from "../_shared/watermark.ts";
 import { buildSignatureFieldRows } from "../_shared/signatureFields.ts";
@@ -10,7 +11,6 @@ import { resolveUserByToken } from "../_shared/auth.ts";
 // Initialize environment variables
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!;
 
 
 // Maximum recipients per request
@@ -66,7 +66,7 @@ async function storeWatermarkedCopy(opts: {
   if (pathErr) throw new Error(pathErr.message);
 }
 
-export default async (req) => {
+serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -160,7 +160,9 @@ export default async (req) => {
     console.log("Signature request created:", signatureRequest.id);
 
     // Create recipients and send emails
-    const resend = new Resend(RESEND_API_KEY);
+    // Never construct Resend unconditionally — its constructor throws
+    // without a key (see _shared/resend.ts); email is best-effort.
+    const resend = createResendClient();
     const recipientPromises = recipients.map(async (recipient: RecipientInput, index: number) => {
       const token = crypto.randomUUID();
 
@@ -183,10 +185,11 @@ export default async (req) => {
         throw recipientError;
       }
 
-      // Send email
+        // Send email
       const signUrl = `${req.headers.get("origin")}/sign/${token}`;
       
       try {
+        if (!resend) throw new Error(EMAIL_SKIP_REASON);
         await resend.emails.send({
           from: "AutoSign <onboarding@resend.dev>",
           to: [recipient.email],
@@ -204,6 +207,16 @@ export default async (req) => {
         console.log("Email sent to:", recipient.email);
       } catch (emailError) {
         console.error("Error sending email to", recipient.email, emailError);
+        if (!resend) {
+          // House-style visibility: a misconfigured deploy must not read as
+          // "request sent, emails delivered" — leave an audit trail.
+          await supabaseClient.from("audit_logs").insert({
+            signature_request_id: signatureRequest.id,
+            user_id: user.id,
+            action: "email_skipped_missing_api_key",
+            details: { recipient: recipient.email },
+          });
+        }
       }
 
       return recipientData;
@@ -302,4 +315,4 @@ export default async (req) => {
       }
     );
   }
-}
+});
