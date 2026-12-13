@@ -1,23 +1,14 @@
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-import { createClient } from '@supabase/supabase-js';
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from "@supabase/supabase-js";
 import { Resend } from 'resend';
-import { cors } from 'hono/cors';
+import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
+import { resolveUserByToken } from "../_shared/auth.ts";
 
-export const corsOptions = {
-  origin: ['http://localhost:3000', 'https://your-deployed-app.com'],
-  allowHeaders: ['Content-Type', 'Authorization'],
-  methods: ['POST', 'OPTIONS'],
-};
-
-const app = new Hono();
-app.use('*', cors(corsOptions));
-
-// Initialize clients
+// Initialize clients (framework convention: Deno serve + Deno.env, ADR-0003)
 const supabaseAdmin = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || '',
+  Deno.env.get('SUPABASE_URL') || '',
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '',
   {
     auth: {
       autoRefreshToken: false,
@@ -26,7 +17,7 @@ const supabaseAdmin = createClient(
   }
 );
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const resend = new Resend(Deno.env.get('RESEND_API_KEY'));
 
 // Request body accepted by this endpoint
 interface ResendSignatureRequestBody {
@@ -50,24 +41,6 @@ const validateRequest = (request: ResendSignatureRequestBody) => {
     return { valid: false, error: 'Missing required field: requestId' };
   }
   return { valid: true };
-};
-
-// Get user from authorization header
-const getUserFromAuth = async (authHeader?: string) => {
-  if (!authHeader) {
-    throw new Error('Authorization header is required');
-  }
-
-  const token = authHeader.replace('Bearer ', '');
-  try {
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !data?.user) {
-      throw new Error('Invalid or expired authentication token');
-    }
-    return data.user;
-  } catch (error) {
-    throw new Error('Authentication failed: ' + (error as Error).message);
-  }
 };
 
 // Generate new token for recipient
@@ -156,7 +129,7 @@ const resendSignatureRequest = async (requestId: string, userId: string, recipie
   // Send emails to updated recipients
   const emailPromises = updatedRecipients.map(async (recipient: RecipientRow) => {
     try {
-      const signUrl = `${process.env.APP_URL || 'http://localhost:3000'}/sign/${recipient.token}`;
+      const signUrl = `${Deno.env.get('APP_URL') || 'http://localhost:3000'}/sign/${recipient.token}`;
       
       await resend.emails.send({
         from: 'AutoSign <onboarding@resend.dev>',
@@ -209,22 +182,41 @@ const resendSignatureRequest = async (requestId: string, userId: string, recipie
 };
 
 // Main handler
-app.post('/', async (c) => {
+
+serve(async (req) => {
+  const { pathname } = new URL(req.url);
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsPreflightHeaders });
+  }
+  if (req.method === 'GET' && pathname === '/health') {
+    return jsonResponse({ status: 'ok' });
+  }
+  if (req.method !== 'POST' || pathname !== '/') {
+    return jsonResponse({ error: 'Not found' }, 404);
+  }
+
   try {
-    const authHeader = c.req.header('Authorization');
-    const user = await getUserFromAuth(authHeader);
-    
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      throw new Error('Authorization header is required');
+    }
+    const user = await resolveUserByToken(authHeader.replace('Bearer ', ''), supabaseAdmin);
+    if (!user) {
+      throw new Error('Invalid or expired authentication token');
+    }
+
     // Check rate limiting (10 requests per minute per user)
     const rateLimitResult = await checkRateLimit(user.id, 10, 60);
     if (!rateLimitResult.allowed) {
       return sendRateLimitResponse(rateLimitResult);
     }
-    
-    const requestBody = await c.req.json();
-    
+
+    const requestBody = await req.json();
+
     const validation = validateRequest(requestBody);
     if (!validation.valid) {
-      return c.json({ error: validation.error }, 400);
+      return jsonResponse({ error: validation.error }, 400);
     }
 
     const result = await resendSignatureRequest(
@@ -232,18 +224,9 @@ app.post('/', async (c) => {
       user.id,
       requestBody.recipientIds
     );
-    return c.json(result, 200);
+    return jsonResponse(result, 200);
   } catch (error) {
     console.error('Error resending signature request:', error);
-    return c.json({ error: (error as Error).message }, 500);
+    return jsonResponse({ error: (error as Error).message }, 500);
   }
 });
-
-// Health check endpoint
-app.get('/health', (c) => {
-  return c.json({ status: 'ok' });
-});
-
-serve(app);
-
-export default app;

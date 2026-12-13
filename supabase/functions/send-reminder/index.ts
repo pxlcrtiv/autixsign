@@ -1,21 +1,17 @@
-import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
-import { cors } from 'hono/cors';
-import { createClient } from '@supabase/supabase-js';
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from "@supabase/supabase-js";
 import { Resend } from 'resend';
+import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
-// Initialize server and middleware
-const app = new Hono();
-app.use('*', cors());
-
-// Initialize clients with environment variables
+// Framework convention: Deno serve + Deno.env (ADR-0003). This function has
+// no caller authentication — the scheduled route is guarded by CRON_SECRET.
 const supabase = createClient(
-  process.env.SUPABASE_URL || '',
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+  Deno.env.get('SUPABASE_URL') || '',
+  Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 );
 
-const resend = new Resend(process.env.RESEND_API_KEY);
+const resend = new Resend(Deno.env.get('RESEND_API_KEY'));
 
 // Email template for signature reminders
 const reminderEmailTemplate = ({
@@ -79,15 +75,15 @@ const reminderEmailTemplate = ({
 `;
 
 // Main API endpoint
-app.post('/', async (c) => {
+const handleManualReminders = async (req: Request): Promise<Response> => {
   try {
     // Parse request body
-    const body = await c.req.json();
+    const body = await req.json();
     const { signatureRequestId, recipientEmails = [] } = body;
 
     // Validate required parameters
     if (!signatureRequestId) {
-      return c.json({ error: 'signatureRequestId is required' }, 400);
+      return jsonResponse({ error: 'signatureRequestId is required' }, 400);
     }
 
     // Get signature request details
@@ -99,7 +95,7 @@ app.post('/', async (c) => {
 
     if (requestError || !signatureRequest) {
       console.error('Failed to fetch signature request:', requestError);
-      return c.json({ error: 'Failed to fetch signature request' }, 404);
+      return jsonResponse({ error: 'Failed to fetch signature request' }, 404);
     }
 
     // Check rate limiting (30 requests per minute for scheduled, 10 for manual)
@@ -118,7 +114,7 @@ app.post('/', async (c) => {
 
     if (senderError || !sender) {
       console.error('Failed to fetch sender details:', senderError);
-      return c.json({ error: 'Failed to fetch sender details' }, 500);
+      return jsonResponse({ error: 'Failed to fetch sender details' }, 500);
     }
 
     // Fetch pending recipients for this request
@@ -137,7 +133,7 @@ app.post('/', async (c) => {
 
     if (recipientsError || !recipients || recipients.length === 0) {
       console.error('No pending recipients found:', recipientsError);
-      return c.json({ 
+      return jsonResponse({ 
         error: recipientsError ? 'Failed to fetch recipients' : 'No pending recipients found',
         status: recipientsError ? 500 : 404
       }, recipientsError ? 500 : 404);
@@ -150,7 +146,7 @@ app.post('/', async (c) => {
     for (const recipient of recipients) {
       try {
         // Generate signature link
-        const signatureLink = `${process.env.FRONTEND_URL}/sign/${recipient.token}`;
+        const signatureLink = `${Deno.env.get('FRONTEND_URL')}/sign/${recipient.token}`;
 
         // Format expiry date if exists
         let formattedExpiryDate = null;
@@ -164,7 +160,7 @@ app.post('/', async (c) => {
 
         // Send email via Resend
         const emailResponse = await resend.emails.send({
-          from: `AutoSign <${process.env.EMAIL_FROM}>`,
+          from: `AutoSign <${Deno.env.get('EMAIL_FROM')}>`,
           to: recipient.email,
           subject: `Reminder: Please sign "${signatureRequest.title}"`,
           html: reminderEmailTemplate({
@@ -204,7 +200,7 @@ app.post('/', async (c) => {
     }
 
     // Return results
-    return c.json({
+    return jsonResponse({
       success: true,
       message: `Reminders sent to ${sentEmails.length} recipients`,
       sent: sentEmails,
@@ -213,17 +209,17 @@ app.post('/', async (c) => {
 
   } catch (error) {
     console.error('Error processing reminder request:', error);
-    return c.json({ error: 'Internal server error' }, 500);
+    return jsonResponse({ error: 'Internal server error' }, 500);
   }
-});
+};
 
 // Set up scheduled reminders endpoint (for cron jobs)
-app.get('/scheduled', async (c) => {
+const handleScheduledReminders = async (req: Request): Promise<Response> => {
   try {
     // Verify this is called from a trusted source (e.g., Supabase Edge Functions cron)
-    const authHeader = c.req.header('Authorization');
-    if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-      return c.json({ error: 'Unauthorized' }, 401);
+    const authHeader = req.headers.get('Authorization');
+    if (authHeader !== `Bearer ${Deno.env.get('CRON_SECRET')}`) {
+      return jsonResponse({ error: 'Unauthorized' }, 401);
     }
 
     // Find signature requests that need reminders
@@ -252,7 +248,7 @@ app.get('/scheduled', async (c) => {
 
     if (requestsError || !signatureRequests || signatureRequests.length === 0) {
       console.log('No signature requests need reminders');
-      return c.json({ message: 'No signature requests need reminders' });
+      return jsonResponse({ message: 'No signature requests need reminders' });
     }
 
     // Process each request
@@ -284,7 +280,7 @@ app.get('/scheduled', async (c) => {
       // Send reminders to each recipient
       for (const recipient of recipients) {
         try {
-          const signatureLink = `${process.env.FRONTEND_URL}/sign/${recipient.token}`;
+          const signatureLink = `${Deno.env.get('FRONTEND_URL')}/sign/${recipient.token}`;
           
           let formattedExpiryDate = null;
           if (request.expires_at) {
@@ -297,7 +293,7 @@ app.get('/scheduled', async (c) => {
 
           // Send email
           await resend.emails.send({
-            from: `AutoSign <${process.env.EMAIL_FROM}>`,
+            from: `AutoSign <${Deno.env.get('EMAIL_FROM')}>`,
             to: recipient.email,
             subject: `Reminder: Please sign "${request.title}"`,
             html: reminderEmailTemplate({
@@ -323,7 +319,7 @@ app.get('/scheduled', async (c) => {
         .eq('id', request.id);
     }
 
-    return c.json({
+    return jsonResponse({
       success: true,
       message: `Scheduled reminders sent to ${totalRemindersSent} recipients`,
       totalRequestsProcessed: signatureRequests.length
@@ -331,13 +327,26 @@ app.get('/scheduled', async (c) => {
 
   } catch (error) {
     console.error('Error processing scheduled reminders:', error);
-    return c.json({ error: 'Internal server error' }, 500);
+    return jsonResponse({ error: 'Internal server error' }, 500);
   }
-});
+};
 
-// Health check endpoint
-app.get('/health', (c) => {
-  return c.json({ status: 'ok' });
-});
+// Framework-agnostic response helper (same shape as the other functions)
 
-export default serve(app);
+serve(async (req) => {
+  const { pathname } = new URL(req.url);
+
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsPreflightHeaders });
+  }
+  if (req.method === 'GET' && pathname === '/health') {
+    return jsonResponse({ status: 'ok' });
+  }
+  if (req.method === 'POST' && pathname === '/') {
+    return handleManualReminders(req);
+  }
+  if (req.method === 'GET' && pathname === '/scheduled') {
+    return handleScheduledReminders(req);
+  }
+  return jsonResponse({ error: 'Not found' }, 404);
+});

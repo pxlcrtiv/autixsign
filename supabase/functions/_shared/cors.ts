@@ -27,3 +27,18 @@ export const securityHeaders = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
+
+/**
+ * JSON Response with the layer's CORS headers (plus optional extras, e.g.
+ * security headers). One definition instead of a copy per function.
+ */
+export function jsonResponse(
+  body: unknown,
+  status = 200,
+  extraHeaders: Record<string, string> = {}
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json', ...extraHeaders },
+  });
+}
