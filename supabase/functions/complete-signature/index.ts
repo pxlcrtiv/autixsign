@@ -228,6 +228,7 @@ serve(async (req) => {
     }
 
     const allSigned = allRecipients && allRecipients.length > 0 && allRecipients.every((r: { status: string }) => r.status === "signed");
+    let completedDocumentUrl: string | undefined;
 
     if (allSigned) {
       const now = new Date().toISOString();
@@ -301,6 +302,43 @@ serve(async (req) => {
         // Continue without certificate
       }
 
+      // Assemble the fully-signed PDF (ticket #33) — same FUNCTION_SECRET
+      // pattern as the timestamp/certificate calls above. Non-fatal: the
+      // signatures are already stored; assembly failure is logged and the
+      // response simply carries no download URL.
+      try {
+        const assemblyResponse = await fetch(
+          `${Deno.env.get('SUPABASE_URL')}/functions/v1/process-pdf`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${Deno.env.get('FUNCTION_SECRET')}`
+            },
+            body: JSON.stringify({ signatureRequestId: recipient.signature_request_id })
+          }
+        );
+
+        if (!assemblyResponse.ok) {
+          const failureBody = await assemblyResponse.text();
+          console.error('Completed PDF assembly failed:', failureBody);
+          // The request is already completed and signing cannot be retried —
+          // make the loss visible instead of silent (review of issue #33).
+          await supabaseClient.from('audit_logs').insert({
+            signature_request_id: recipient.signature_request_id,
+            action: 'completed_pdf_assembly_failed',
+            user_id: recipient.user_id,
+            details: { error: failureBody.slice(0, 500) },
+          });
+        } else {
+          const assembly = await assemblyResponse.json();
+          completedDocumentUrl = assembly?.completedDocumentUrl;
+          console.log('Completed PDF assembled:', completedDocumentUrl ?? '(no url returned)');
+        }
+      } catch (assemblyError) {
+        console.error('Completed PDF assembly error:', assemblyError);
+      }
+
       // Completion notifications (ticket #21): every party — the sender
       // included — learns the document is complete. Failures are counted
       // and logged; they never break the signing response.
@@ -362,6 +400,7 @@ serve(async (req) => {
       JSON.stringify({
         success: true,
         completed: allSigned,
+        ...(completedDocumentUrl ? { completedDocumentUrl } : {}),
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -20,7 +20,7 @@ export const AuditTrailTab = ({ controller }: AuditTrailTabProps) => {
     setExporting(true);
     // Open synchronously (inside the click gesture) — a window.open after
     // a multi-second await is reliably swallowed by popup blockers.
-    const win = window.open('', '_blank');
+    const win = window.open('', '_blank', 'noopener');
     try {
       const url = await handleGenerateAuditTrail(selectedRequestId);
       if (url && win) {
