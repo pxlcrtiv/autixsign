@@ -166,6 +166,11 @@ async function generateLegalTimestamp(documentId?: string, signatureId?: string)
       .single();
     
     if (document) {
+      // Two-segment format (create and verify, kept symmetric). The old
+      // three-segment format included documents.original_document_url — a
+      // column in no migration — so its select errored, type stayed '', and
+      // the CHECK (type IN ('document','signature')) rejected every insert:
+      // no pre-existing document-type proofs exist to break.
       referenceData = `${documentId}:${document.file_path}`;
       type = 'document';
     }

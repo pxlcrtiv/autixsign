@@ -37,13 +37,13 @@ export function buildSignatureFieldRows(
     .map((field) => ({
       signature_request_id: signatureRequestId,
       recipient_id: recipientIds[field.recipientIndex ?? 0],
-      field_type: field.type ?? 'signature',
+      field_type: field.type,
       page_number: 1,
       x_position: field.x,
       y_position: field.y,
       width: field.width,
       height: field.height,
-      is_required: field.required ?? true,
+      is_required: field.required,
     }))
     .filter((row): row is SignatureFieldRow => Boolean(row.recipient_id));
 }

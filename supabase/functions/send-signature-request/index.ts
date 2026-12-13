@@ -227,6 +227,14 @@ export default async (req) => {
           .insert(fieldRows);
         if (fieldsError) {
           console.error('Failed to persist signature fields:', fieldsError);
+          // Not fatal (assembly falls back to the default signature block),
+          // but it must be visible — like watermark failures.
+          await supabaseClient.from('audit_logs').insert({
+            signature_request_id: signatureRequest.id,
+            user_id: user.id,
+            action: 'signature_fields_persist_failed',
+            details: { error: fieldsError.message },
+          });
         }
       }
     }

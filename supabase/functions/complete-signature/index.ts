@@ -177,11 +177,13 @@ serve(async (req) => {
         const timestampCall = await callEdgeFunction('legal-timestamp/generate', {
           signatureId: dbSignature.id,
         });
-        if (!timestampCall.ok) {
+        const timestampResult = timestampCall.ok
+          ? timestampCall.json<{ timestampId?: string }>()
+          : null;
+        if (!timestampResult?.timestampId) {
           console.error('Failed to create legal timestamp:', timestampCall.text);
         } else {
-          const timestampResult = timestampCall.json<{ timestampId?: string }>();
-          console.log('Legal timestamp created:', timestampResult?.timestampId);
+          console.log('Legal timestamp created:', timestampResult.timestampId);
         }
       } catch (timestampError) {
         console.error('Error creating legal timestamp:', timestampError);
@@ -235,11 +237,13 @@ serve(async (req) => {
         const documentTimestampCall = await callEdgeFunction('legal-timestamp/generate', {
           documentId: signatureRequest.document_id,
         });
-        if (!documentTimestampCall.ok) {
+        const documentTimestamp = documentTimestampCall.ok
+          ? documentTimestampCall.json<{ timestampId?: string }>()
+          : null;
+        if (!documentTimestamp?.timestampId) {
           console.error('Failed to create document legal timestamp:', documentTimestampCall.text);
         } else {
-          const documentTimestamp = documentTimestampCall.json<{ timestampId?: string }>();
-          console.log('Document legal timestamp created:', documentTimestamp?.timestampId);
+          console.log('Document legal timestamp created:', documentTimestamp.timestampId);
         }
       } catch (timestampError) {
         console.error('Error creating document legal timestamp:', timestampError);
@@ -249,13 +253,18 @@ serve(async (req) => {
       // Generate document certificate
       try {
         const certificateCall = await callEdgeFunction('generate-certificate/document', {
-          documentId: recipient.signature_request_id, // this endpoint treats it as the request id
+          // KNOWN BROKEN upstream: generate-certificate/document mixes
+          // document-scoped and request-scoped queries and cannot resolve
+          // either id (issue #47-followup — see the new tracker issue).
+          documentId: recipient.signature_request_id,
         });
-        if (!certificateCall.ok) {
+        const certificateResult = certificateCall.ok
+          ? certificateCall.json<{ certificateId?: string }>()
+          : null;
+        if (!certificateResult?.certificateId) {
           console.error('Failed to create document certificate:', certificateCall.text);
         } else {
-          const certificateResult = certificateCall.json<{ certificateId?: string }>();
-          console.log('Document certificate created:', certificateResult?.certificateId);
+          console.log('Document certificate created:', certificateResult.certificateId);
         }
       } catch (certificateError) {
         console.error('Error creating document certificate:', certificateError);
@@ -271,8 +280,14 @@ serve(async (req) => {
           signatureRequestId: recipient.signature_request_id,
         });
 
-        if (!assemblyCall.ok) {
-          const failureBody = assemblyCall.text;
+        const assembly = assemblyCall.ok
+          ? assemblyCall.json<{ completedDocumentUrl?: string }>()
+          : null;
+        completedDocumentUrl = assembly?.completedDocumentUrl;
+        if (!assemblyCall.ok || !completedDocumentUrl) {
+          const failureBody = assemblyCall.ok
+            ? `unparseable body: ${assemblyCall.text.slice(0, 200)}`
+            : assemblyCall.text;
           console.error('Completed PDF assembly failed:', failureBody);
           // The request is already completed and signing cannot be retried —
           // make the loss visible instead of silent (review of issue #33).
@@ -283,9 +298,7 @@ serve(async (req) => {
             details: { error: failureBody.slice(0, 500) },
           });
         } else {
-          const assembly = assemblyCall.json<{ completedDocumentUrl?: string }>();
-          completedDocumentUrl = assembly?.completedDocumentUrl;
-          console.log('Completed PDF assembled:', completedDocumentUrl ?? '(no url returned)');
+          console.log('Completed PDF assembled:', completedDocumentUrl);
         }
       } catch (assemblyError) {
         console.error('Completed PDF assembly error:', assemblyError);

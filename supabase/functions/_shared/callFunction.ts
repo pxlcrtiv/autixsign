@@ -43,6 +43,9 @@ export async function callEdgeFunction(
       try {
         return JSON.parse(text) as T;
       } catch {
+        // A 2xx with a non-JSON body used to throw into the caller's catch
+        // (which logged it); keep that visibility instead of a silent null.
+        console.warn(`callEdgeFunction(${name}): response was not valid JSON:`, text.slice(0, 200));
         return null;
       }
     },
