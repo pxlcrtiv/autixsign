@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { checkRateLimit, sendRateLimitResponse, validateRequestSize } from "../_shared/rateLimiter.ts";
+import { addWatermarkToPdf } from "../_shared/watermark.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { resolveUserByToken } from "../_shared/auth.ts";
 
@@ -176,10 +177,61 @@ export default async (req) => {
       },
     });
 
+    // Ticket #20: a watermark-enabled send stores a PER-REQUEST watermarked
+    // copy — the shared document's original stays intact for future sends,
+    // and the signing context serves COALESCE(processed_file_path, file_path)
+    // so recipients see the watermark with no reader-side change.
+    let watermarkApplied: boolean | undefined;
+    if (watermark?.enabled) {
+      try {
+        const { data: docRow, error: docErr } = await supabaseClient
+          .from("documents")
+          .select("file_path")
+          .eq("id", documentId)
+          .single();
+        if (docErr || !docRow) {
+          throw new Error(docErr?.message ?? "Document not found");
+        }
+
+        const { data: pdfBlob, error: downloadErr } = await supabaseClient.storage
+          .from("documents")
+          .download(docRow.file_path);
+        if (downloadErr || !pdfBlob) {
+          throw new Error(downloadErr?.message ?? "Document download failed");
+        }
+
+        const watermarked = await addWatermarkToPdf(
+          new Uint8Array(await pdfBlob.arrayBuffer()),
+          watermark.text ?? "Confidential"
+        );
+
+        const copyPath = `watermarked/${signatureRequest.id}.pdf`;
+        const { error: uploadErr } = await supabaseClient.storage
+          .from("documents")
+          .upload(copyPath, watermarked, {
+            contentType: "application/pdf",
+            upsert: true,
+          });
+        if (uploadErr) throw new Error(uploadErr.message);
+
+        const { error: pathErr } = await supabaseClient
+          .from("signature_requests")
+          .update({ processed_file_path: copyPath })
+          .eq("id", signatureRequest.id);
+        if (pathErr) throw new Error(pathErr.message);
+
+        watermarkApplied = true;
+      } catch (watermarkError) {
+        watermarkApplied = false;
+        console.error("Watermark processing failed:", watermarkError);
+      }
+    }
+
     return new Response(
       JSON.stringify({
         signatureRequest,
         recipients: createdRecipients,
+        ...(watermarkApplied !== undefined ? { watermarkApplied } : {}),
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

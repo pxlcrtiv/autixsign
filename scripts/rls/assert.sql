@@ -38,6 +38,16 @@ DO $$ DECLARE ctx jsonb; BEGIN
   END IF;
 END $$;
 
+-- D2) a request watermarked at send time serves its PER-REQUEST copy (ticket #20)
+DO $$ DECLARE ctx jsonb; BEGIN
+  SELECT public.get_signing_context('tok-processed') INTO ctx;
+  IF ctx IS NULL THEN RAISE EXCEPTION 'FAIL D2: processed token returned null'; END IF;
+  IF ctx->'document'->>'file_path' <> 'watermarked/eeeeeeee-0000-0000-0000-000000000003.pdf' THEN
+    RAISE EXCEPTION 'FAIL D2: expected per-request watermarked copy, got %',
+      ctx->'document'->>'file_path';
+  END IF;
+END $$;
+
 -- E) unknown token returns null
 DO $$ DECLARE ctx jsonb; BEGIN
   SELECT public.get_signing_context('00000000-0000-0000-0000-000000000000') INTO ctx;

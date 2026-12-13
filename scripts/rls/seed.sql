@@ -19,6 +19,15 @@ INSERT INTO public.signature_requests (id, document_id, sender_id, title, messag
    '11111111-1111-1111-1111-111111111111',
    'Expired Request', NULL, 'expired', now() - interval '1 day');
 
+-- A request whose sender watermarked at send time: recipients must read the
+-- per-request copy (processed_file_path), not the shared original.
+INSERT INTO public.signature_requests (id, document_id, sender_id, title, message, status, expires_at, processed_file_path) VALUES
+  ('eeeeeeee-0000-0000-0000-000000000003',
+   'dddddddd-0000-0000-0000-000000000001',
+   '11111111-1111-1111-1111-111111111111',
+   'Processed Request', NULL, 'sent', NULL,
+   'watermarked/eeeeeeee-0000-0000-0000-000000000003.pdf');
+
 INSERT INTO public.signature_recipients
   (id, signature_request_id, user_id, email, name, role, status, token) VALUES
   ('ffffffff-0000-0000-0000-000000000001',
@@ -30,4 +39,7 @@ INSERT INTO public.signature_recipients
    'bob@example.com', 'Bob', 'signer', 'sent', 'tok-valid-2'),
   ('ffffffff-0000-0000-0000-000000000003',
    'eeeeeeee-0000-0000-0000-000000000002', NULL,
-   'carol@example.com', 'Carol', 'signer', 'pending', 'tok-expired');
+   'carol@example.com', 'Carol', 'signer', 'pending', 'tok-expired'),
+  ('ffffffff-0000-0000-0000-000000000004',
+   'eeeeeeee-0000-0000-0000-000000000003', NULL,
+   'dave@example.com', 'Dave', 'signer', 'pending', 'tok-processed');
