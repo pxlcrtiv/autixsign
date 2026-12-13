@@ -38,3 +38,4 @@ playwright-report/
 
 # supabase CLI local state
 supabase/.temp/
+supabase/.branches/
