@@ -183,7 +183,6 @@ async function generateAuditTrailPdf(
       { label: 'Document Title:', value: requestDetails.title || 'N/A' },
       { label: 'Document ID:', value: signatureRequestId },
       { label: 'Created Date:', value: requestDetails.created_at ? formatDate(requestDetails.created_at) : 'N/A' },
-      { label: 'Sent Date:', value: requestDetails.created_at ? formatDate(requestDetails.created_at) : 'N/A' },
       { label: 'Completed Date:', value: requestDetails.completed_at ? formatDate(requestDetails.completed_at) : 'N/A' },
       { label: 'Status:', value: requestDetails.status || 'N/A' },
     ];
@@ -430,11 +429,15 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
     }
 
     // Get sender details
-    const { data: sender, error: senderError } = await supabase
+    const { data: senderRow, error: senderError } = await supabase
       .from('profiles')
-      .select('user_id as id, full_name, email')
+      .select('user_id, full_name, email')
       .eq('user_id', signatureRequest.sender_id)
       .single();
+    // PostgREST select has no AS-aliasing — map the row explicitly.
+    const sender = senderRow
+      ? { id: senderRow.user_id, full_name: senderRow.full_name, email: senderRow.email }
+      : null;
 
     if (senderError && !sender) {
       console.error('Failed to fetch sender details:', senderError);
@@ -455,8 +458,8 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
     // Get audit logs
     const { data: auditLogs, error: auditLogsError } = await supabase
       .from('audit_logs')
-      .select('id, action, entity_type, entity_id, user_id, ip_address, created_at, details')
-      .eq('entity_id', signatureRequestId)
+      .select('id, action, user_id, ip_address, created_at, details')
+      .eq('signature_request_id', signatureRequestId)
       .order('created_at', { ascending: true });
 
     if (auditLogsError && (!auditLogs || auditLogs.length === 0)) {
@@ -497,7 +500,11 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
       await supabase.from('audit_logs').insert({
         signature_request_id: signatureRequestId,
         action: 'audit_trail_generated',
-        user_id: specificAuthCheck.userId ?? null,
+        // 'service-role' is not an auth.users id — never FK a fake value.
+        user_id:
+          specificAuthCheck.userId && specificAuthCheck.userId !== 'service-role'
+            ? specificAuthCheck.userId
+            : null,
         details: JSON.stringify({ auditTrailPath })
       });
 

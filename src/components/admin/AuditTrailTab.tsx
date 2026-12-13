@@ -6,19 +6,30 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Search, Filter, CheckCircle, AlertTriangle, Clock, Activity } from 'lucide-react';
 import type { AdminDashboardController } from '@/hooks/useAdminData';
+import { useToast } from '@/hooks/use-toast';
 
 interface AuditTrailTabProps {
   controller: AdminDashboardController;
 }
 
 export const AuditTrailTab = ({ controller }: AuditTrailTabProps) => {
+  const { toast } = useToast();
   const [exporting, setExporting] = useState(false);
 
   const handleExport = async () => {
     setExporting(true);
+    // Open synchronously (inside the click gesture) — a window.open after
+    // a multi-second await is reliably swallowed by popup blockers.
+    const win = window.open('', '_blank');
     try {
       const url = await handleGenerateAuditTrail(selectedRequestId);
-      if (url) window.open(url, '_blank');
+      if (url && win) {
+        win.location.href = url;
+      } else if (win) {
+        win.close();
+      } else if (url) {
+        toast({ title: 'Popup blocked', description: 'Allow popups to download the audit trail.' });
+      }
     } finally {
       setExporting(false);
     }

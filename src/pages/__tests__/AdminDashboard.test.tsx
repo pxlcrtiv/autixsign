@@ -130,7 +130,8 @@ describe('AdminDashboard sections (ticket #25)', () => {
   });
 
   it('exports an audit trail PDF for the selected request (ticket #41)', async () => {
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const fakeWin = { location: { href: '' }, close: vi.fn() };
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => fakeWin as unknown as Window);
     const previousRequest = controllerFixture.selectedRequestId;
     const previousIds = controllerFixture.requestIds;
     controllerFixture.selectedRequestId = 'req-1';
@@ -148,7 +149,8 @@ describe('AdminDashboard sections (ticket #25)', () => {
       await waitFor(() =>
         expect(controllerFixture.handleGenerateAuditTrail).toHaveBeenCalledWith('req-1')
       );
-      expect(openSpy).toHaveBeenCalledWith('https://cdn.example/audit.pdf', '_blank');
+      expect(openSpy).toHaveBeenCalledWith('', '_blank');
+      await waitFor(() => expect(fakeWin.location.href).toBe('https://cdn.example/audit.pdf'));
     } finally {
       controllerFixture.selectedRequestId = previousRequest;
       controllerFixture.requestIds = previousIds;

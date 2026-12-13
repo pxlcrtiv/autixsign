@@ -45,7 +45,7 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 - Expiration reminders: nudge policy unit-tested and scheduled daily via pg_cron (#22 — needs the one-time Vault seed documented in its migration)
 - RLS hardening + token-validated signing RPCs (#17), shared edge-function CORS (#18), one framework/auth preamble (#19), and anonymous document preview through a token-validated signed URL (#42)
 - Paystack billing and subscriptions; admin dashboards (users, documents, analytics, audit trail); user dashboard with filters, certificates, preview; audit-trail PDF export from the admin audit tab (#41)
-- 171 unit tests + the RLS harness run in CI on every PR to `main`
+- The unit-test suite + the RLS harness run in CI on every PR to `main`
 
 Coverage note: the pure-logic core and the security policies are what the tests and harness cover; UI flows (billing, dashboards, the signing journey itself) are review-verified, not e2e-tested — see the deferred e2e entry below.
 
