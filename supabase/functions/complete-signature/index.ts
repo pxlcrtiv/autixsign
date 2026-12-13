@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { Resend } from "resend";
+import { buildCompletionEmails, sendCompletionEmails } from "../_shared/completionEmail.ts";
 
 
 serve(async (req) => {
@@ -55,7 +57,7 @@ serve(async (req) => {
     // Verify that the recipient's signature request hasn't already been completed
     const { data: signatureRequest, error: requestError } = await supabaseClient
       .from("signature_requests")
-      .select("status")
+      .select("status, title, sender_id")
       .eq("id", recipient.signature_request_id)
       .single();
 
@@ -211,7 +213,7 @@ serve(async (req) => {
     // Check if all recipients have signed
     const { data: allRecipients, error: allRecipientsError } = await supabaseClient
       .from("signature_recipients")
-      .select("status")
+      .select("status, name, email")
       .eq("signature_request_id", recipient.signature_request_id);
 
     if (allRecipientsError) {
@@ -297,6 +299,34 @@ serve(async (req) => {
       } catch (certificateError) {
         console.error('Error creating document certificate:', certificateError);
         // Continue without certificate
+      }
+
+      // Completion notifications (ticket #21): every party — the sender
+      // included — learns the document is complete. Failures are counted
+      // and logged; they never break the signing response.
+      try {
+        const { data: senderProfile } = await supabaseClient
+          .from("profiles")
+          .select("email")
+          .eq("user_id", signatureRequest.sender_id)
+          .single();
+
+        const emails = buildCompletionEmails({
+          title: signatureRequest.title || "Document",
+          senderEmail: senderProfile?.email ?? "",
+          parties: allRecipients.map((r: { name?: string | null; email: string }) => ({
+            name: r.name,
+            email: r.email,
+          })),
+        });
+
+        const outcome = await sendCompletionEmails({
+          emails,
+          transport: new Resend(Deno.env.get("RESEND_API_KEY")),
+        });
+        console.log("Completion notifications:", outcome);
+      } catch (notifyError) {
+        console.error("Completion notifications failed:", notifyError);
       }
     }
 
