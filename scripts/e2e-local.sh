@@ -20,11 +20,25 @@ fi
 
 # 2) local env for vite (mode e2e loads .env.e2e)
 echo "==> writing .env.e2e"
-"$SUPABASE_BIN" status -o env | grep -E "^VITE_SUPABASE|^SUPABASE" > .env.e2e || true
-# The client reads the publishable key name from .env:
-grep -q "VITE_SUPABASE_PUBLISHABLE_KEY" .env.e2e || \
-  echo "VITE_SUPABASE_PUBLISHABLE_KEY=$(grep '^VITE_SUPABASE_ANON_KEY=' .env.e2e | cut -d= -f2-)" >> .env.e2e
-cat .env.e2e | sed 's/=.*/=***/'
+# `status -o env` emits API_URL/PUBLISHABLE_KEY/ANON_KEY — never VITE_* —
+# so the old grep produced an empty file and vite fell back to .env's dead
+# hosted URL. Map the stack's names onto the client's names explicitly.
+STATUS_ENV="$("$SUPABASE_BIN" status -o env)"
+# strip surrounding quotes only (tr has no \x escapes — the old
+# `tr -d '"\x27'` deleted the literal chars x/2/7 and mangled the URL)
+pick() {
+  printf '%s\n' "$STATUS_ENV" | sed -n "s/^$1=//p" | head -1 \
+    | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'
+}
+API_URL="$(pick API_URL)"
+PUBLISHABLE_KEY="$(pick PUBLISHABLE_KEY)"
+ANON_KEY="$(pick ANON_KEY)"
+cat > .env.e2e <<ENV
+VITE_SUPABASE_URL=${API_URL}
+VITE_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:-$ANON_KEY}
+VITE_SUPABASE_PROJECT_ID=local
+ENV
+grep -o '^[A-Z_]*' .env.e2e  # names only — never echo key values
 
 # 3) apply this repo's migrations + seed (validates the full chain)
 echo "==> supabase db reset (applies every migration)"

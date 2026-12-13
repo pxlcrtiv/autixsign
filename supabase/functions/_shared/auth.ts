@@ -12,12 +12,13 @@
 // admin role) is enforced in the queries themselves. Override with `key` for
 // anon-scoped callers.
 //
-// The `@supabase/supabase-js` specifier resolves through Supabase's default
-// import map at deploy time and through node_modules under vitest, so this
-// module is testable (see auth.test.ts).
+// supabase-js is imported by explicit esm.sh URL: the local edge-runtime
+// has no import map (bare specifiers fail to boot the worker), and the URL
+// works deployed too. Vitest aliases the URL back to node_modules, so this
+// module stays testable (see auth.test.ts).
 
-import { createClient } from "@supabase/supabase-js";
-import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { SupabaseClient, User } from "https://esm.sh/@supabase/supabase-js@2";
 
 export interface AuthenticatedCaller {
   user: User;

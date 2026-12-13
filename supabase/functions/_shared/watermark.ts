@@ -2,7 +2,7 @@
 // Extracted from process-pdf so the recipient-visible behaviour is testable
 // outside the Deno function entrypoint.
 
-import { PDFDocument, rgb, degrees } from 'pdf-lib';
+import { PDFDocument, rgb, degrees } from 'npm:pdf-lib@1.17.1';
 
 export async function addWatermarkToPdf(
   pdfBytes: Uint8Array,

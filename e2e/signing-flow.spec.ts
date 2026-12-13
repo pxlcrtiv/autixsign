@@ -61,7 +61,8 @@ test.describe('Document Signing Flow', () => {
     // Check for stats cards
     await expect(page.locator('text=Total Documents')).toBeVisible();
     await expect(page.locator('text=Completed')).toBeVisible();
-    await expect(page.locator('text=Pending')).toBeVisible();
+    // strict mode: 'Pending' matches both the stat card and 'Pending Signatures'
+    await expect(page.getByRole('heading', { name: 'Pending', exact: true })).toBeVisible();
   });
 
   test('should allow a user to upload a document', async () => {
@@ -75,24 +76,27 @@ test.describe('Document Signing Flow', () => {
     await fileInput.setInputFiles(DOCUMENT_TO_UPLOAD);
     
     // Fill in document details
-    await page.fill('input#title', 'Test Contract');
-    await page.fill('textarea#description', 'This is a test contract for E2E testing');
-    
+    // per-file inputs are indexed (title-0, description-0) and the submit
+    // label is dynamic ("Upload 1 Document") — target by shape/role
+    await page.fill('input[id^="title-"]', 'Test Contract');
+    await page.fill('textarea[id^="description-"]', 'This is a test contract for E2E testing');
+
     // Submit the form
-    await page.click('button:has-text("Upload Document")');
-    
-    // Wait for success message
-    await expect(page.locator('text=Document uploaded successfully')).toBeVisible({ timeout: 10000 });
+    await page.locator('button[type="submit"]').click();
+
+    // Wait for success message ("...has been uploaded successfully.")
+    await expect(page.locator('text=uploaded successfully')).toBeVisible({ timeout: 10000 });
   });
 
   test('should allow a user to send a document for signature', async () => {
     await page.goto('/send');
     await page.waitForLoadState('networkidle');
     
-    await expect(page.locator('h1')).toContainText('Send Document for Signature');
+    await expect(page.getByRole('heading', { name: 'Send Document for Signature' })).toBeVisible();
     
-    // Select a document
-    const documentSelect = page.locator('[role="combobox"]');
+    // Select a document — the page has two comboboxes (document + signer
+    // role); the document one comes first
+    const documentSelect = page.locator('[role="combobox"]').first();
     await documentSelect.click();
     await page.waitForTimeout(500);
     
@@ -107,8 +111,10 @@ test.describe('Document Signing Flow', () => {
     
     // Fill in recipient details
     const recipientEmail = `signer-${Date.now()}@example.com`;
-    await page.fill('input[placeholder*="email"]', recipientEmail);
-    await page.fill('input[placeholder*="name"]', 'Test Signer');
+    // recipient inputs are indexed per recipient id; their placeholders
+    // ("john@example.com" / "John Doe") contain neither "email" nor "name"
+    await page.fill('input[id^="recipient-email-"]', recipientEmail);
+    await page.fill('input[id^="recipient-name-"]', 'Test Signer');
     
     // Add a message
     await page.fill('textarea#message', 'Please sign this test document.');
@@ -125,7 +131,7 @@ test.describe('Document Signing Flow', () => {
     await page.waitForLoadState('networkidle');
     
     // Navigate to documents tab
-    await page.click('text=My Documents');
+    await page.getByRole('button', { name: 'My Documents' }).click();
     await page.waitForTimeout(500);
     
     // Check for document cards
@@ -143,10 +149,12 @@ test.describe('Document Signing Flow', () => {
     await page.goto('/dashboard');
     await page.waitForLoadState('networkidle');
 
-    await expect(page.locator('text=My Documents')).toBeVisible();
-    await expect(page.locator('text=Signature Requests')).toBeVisible();
-    await expect(page.locator('text=Recent Activity')).toBeVisible();
-    await expect(page.locator('text=Settings')).toBeVisible();
+    // dock items are icon-only; labels live in aria-label (hover tooltip is
+    // the only visual text)
+    await expect(page.getByRole('button', { name: 'My Documents' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Signature Requests' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Recent Activity' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Settings' })).toBeVisible();
   });
 
   test('should allow user to sign out', async () => {
@@ -160,7 +168,8 @@ test.describe('Document Signing Flow', () => {
     await page.waitForURL(/.*\/auth/, { timeout: 10000 });
     
     // Verify we're on the auth page
-    await expect(page.locator('text=Sign In')).toBeVisible();
+    // strict mode: 'Sign In' matches description, tab and submit button
+    await expect(page.getByRole('tab', { name: 'Sign In' })).toBeVisible();
   });
 });
 

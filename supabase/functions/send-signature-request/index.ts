@@ -1,5 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
-import { Resend } from 'resend';
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { Resend } from 'npm:resend@4';
 import { checkRateLimit, sendRateLimitResponse, validateRequestSize } from "../_shared/rateLimiter.ts";
 import { addWatermarkToPdf } from "../_shared/watermark.ts";
 import { buildSignatureFieldRows } from "../_shared/signatureFields.ts";
@@ -10,7 +11,7 @@ import { resolveUserByToken } from "../_shared/auth.ts";
 // Initialize environment variables
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY')!;
+const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
 
 
 // Maximum recipients per request
@@ -66,7 +67,7 @@ async function storeWatermarkedCopy(opts: {
   if (pathErr) throw new Error(pathErr.message);
 }
 
-export default async (req) => {
+serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
@@ -160,7 +161,9 @@ export default async (req) => {
     console.log("Signature request created:", signatureRequest.id);
 
     // Create recipients and send emails
-    const resend = new Resend(RESEND_API_KEY);
+    // The Resend constructor THROWS without a key (verified in resend@4.8.0
+    // source) — never construct one unconditionally; email is best-effort.
+    const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
     const recipientPromises = recipients.map(async (recipient: RecipientInput, index: number) => {
       const token = crypto.randomUUID();
 
@@ -183,10 +186,11 @@ export default async (req) => {
         throw recipientError;
       }
 
-      // Send email
+        // Send email
       const signUrl = `${req.headers.get("origin")}/sign/${token}`;
       
       try {
+        if (!resend) throw new Error('RESEND_API_KEY not set — email skipped');
         await resend.emails.send({
           from: "AutoSign <onboarding@resend.dev>",
           to: [recipient.email],
@@ -302,4 +306,4 @@ export default async (req) => {
       }
     );
   }
-}
+});

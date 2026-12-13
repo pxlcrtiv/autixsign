@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from '@supabase/supabase-js';
-import { PDFDocument, PDFFont, PDFFontFactory, PDFPage, rgb, StandardFonts } from 'pdf-lib';
-import { format } from 'date-fns';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { PDFDocument, PDFFont, PDFFontFactory, PDFPage, rgb, StandardFonts } from 'npm:pdf-lib@1.17.1';
+import { format } from 'npm:date-fns@3.6.0';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 import { resolveUserByToken } from "../_shared/auth.ts";
 import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse, securityHeaders } from "../_shared/cors.ts";

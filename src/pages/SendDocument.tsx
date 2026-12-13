@@ -332,7 +332,9 @@ export default function SendDocument() {
                       </SelectItem>
                     ))
                   ) : (
-                    <SelectItem disabled value="">No documents available</SelectItem>
+                    // Radix throws on value="" (crashed the whole page for
+                    // zero-document accounts — caught by the e2e suite)
+                    <SelectItem disabled value="__no_documents__">No documents available</SelectItem>
                   )}
                 </SelectContent>
               </Select>

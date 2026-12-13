@@ -3,7 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import { corsHeaders } from "../_shared/cors.ts";
-import { Resend } from "resend";
+import { Resend } from 'npm:resend@4';
 import { buildCompletionEmails, sendCompletionEmails } from "../_shared/completionEmail.ts";
 import { callEdgeFunction } from "../_shared/callFunction.ts";
 
