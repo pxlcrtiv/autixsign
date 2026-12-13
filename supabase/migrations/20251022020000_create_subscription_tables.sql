@@ -41,13 +41,15 @@ CREATE POLICY "Everyone can view active subscription plans" ON public.subscripti
   FOR SELECT USING (status = 'active');
 
 -- Admin can manage all subscription plans
+-- (auth.has_role(text) is not a Supabase platform function — issue #50; the
+-- two-argument public.has_role is what this schema defines.)
 CREATE POLICY "Admin can manage all subscription plans" ON public.subscription_plans
-  USING (auth.has_role('admin'));
+  USING (public.has_role(auth.uid(), 'admin'));
 
 -- Admin full access to subscription plans
 CREATE POLICY "Admin full access to subscription_plans" ON public.subscription_plans
-  USING (auth.has_role('admin'))
-  WITH CHECK (auth.has_role('admin'));
+  USING (public.has_role(auth.uid(), 'admin'))
+  WITH CHECK (public.has_role(auth.uid(), 'admin'));
 
 
 -- Create RLS policies for payment_transactions
@@ -61,11 +63,11 @@ CREATE POLICY "Users can create payment transactions" ON public.payment_transact
 
 -- Admin can view all payment transactions
 CREATE POLICY "Admin can view all payment transactions" ON public.payment_transactions
-  FOR SELECT USING (auth.has_role('admin'));
+  FOR SELECT USING (public.has_role(auth.uid(), 'admin'));
 
 -- Admin can update all payment transactions
 CREATE POLICY "Admin can update payment transactions" ON public.payment_transactions
-  FOR UPDATE USING (auth.has_role('admin'));
+  FOR UPDATE USING (public.has_role(auth.uid(), 'admin'));
 
 
 -- Create indexes for better performance

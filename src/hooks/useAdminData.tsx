@@ -3,6 +3,13 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
+import {
+  fetchDocumentCertificate,
+  fetchCertificateTypesForDocuments,
+  type DocumentCertificate,
+  type CertificateSource,
+  type CertificateTypesSource,
+} from '@/lib/certificates';
 import type { Database } from '@/integrations/supabase/types';
 import type { DocumentStatus } from "@/types";
 import {  } from 'lucide-react';
@@ -26,16 +33,6 @@ interface AuditLog {
   action_category?: string;
 }
 
-interface DocumentCertificate {
-  id: string;
-  status: string;
-  documentTitle: string;
-  created_at: string;
-  hash: string;
-  type: 'standard' | 'enhanced';
-  verificationLevel?: 'standard' | 'advanced';
-  blockchain_timestamp?: string;
-}
 
 type AdminUserProfile = Database['public']['Tables']['profiles']['Row'];
 type AdminDocument = Database['public']['Tables']['documents']['Row'] & {
@@ -190,28 +187,20 @@ export const useAdminData = () => {
         .select('*')
         .order('created_at', { ascending: false });
 
-      // For each document, get certificate type if it exists
-      const documentsWithCertType = await Promise.all(
-        (documentsData || []).map(async (doc) => {
-          if (doc.status === 'completed') {
-            try {
-              const { data } = await supabase.functions.invoke(
-                'generate-certificate/get-certificate',
-                {
-                  body: { documentId: doc.id }
-                }
-              );
-              
-              if (data && data.success && data.certificate && data.certificate.type) {
-                return { ...doc, certificate_type: data.certificate.type };
-              }
-            } catch (error) {
-              console.error('Error fetching certificate info:', error);
-            }
-          }
-          return doc;
-        })
+      // Certificate flavours for completed docs in ONE RLS query — the old
+      // code invoked 'generate-certificate/get-certificate' per document, a
+      // route that never existed (ticket #50).
+      const completedIds = (documentsData ?? [])
+        .filter((doc) => doc.status === 'completed')
+        .map((doc) => doc.id);
+      const certTypes = await fetchCertificateTypesForDocuments(
+        supabase as unknown as CertificateTypesSource,
+        completedIds
       );
+      const documentsWithCertType = (documentsData || []).map((doc) => ({
+        ...doc,
+        ...(certTypes[doc.id] ? { certificate_type: certTypes[doc.id] } : {}),
+      }));
 
       setUsers(usersData || []);
       setDocuments(documentsWithCertType as AdminDocument[]);
@@ -305,19 +294,18 @@ export const useAdminData = () => {
   // View document certificate
   const handleViewCertificate = async (documentId: string) => {
     try {
-      // First check if certificate exists
-      const { data, error } = await supabase.functions.invoke(
-        'generate-certificate/get-certificate',
-        {
-          body: { documentId }
-        }
+      // Direct RLS read (ticket #50): the certificates table already lets
+      // senders, recipients and admins read their rows — the old edge route
+      // ('generate-certificate/get-certificate') never existed.
+      // Boundary cast: supabase's deeply-generic builder vs the minimal
+      // structural seam (which the unit tests fake) — one documented hop.
+      const certificate = await fetchDocumentCertificate(
+        supabase as unknown as CertificateSource,
+        documentId
       );
 
-      if (error) throw error;
-
-      if (data.success && data.certificate) {
-        // Type assertion to ensure TypeScript knows this is a DocumentCertificate
-        setSelectedCertificate(data.certificate as DocumentCertificate);
+      if (certificate) {
+        setSelectedCertificate(certificate);
         setCertificateModalOpen(true);
       } else {
         toast({
@@ -343,18 +331,13 @@ export const useAdminData = () => {
     try {
       setVerifying(true);
       
-      // For enhanced certificates, we can pass additional verification options
-      const body = {
-        certificateId: selectedCertificate.id,
-        verificationOptions: selectedCertificate.type === 'enhanced' 
-          ? { detailed: true, checkTimestamp: true } 
-          : undefined
-      };
-      
+      // The gate-exempt 'verify' route exists and is public by design
+      // (verification codes are checkable); it already branches to enhanced
+      // verification internally when certificate.type says so (ticket #50).
       const { data, error } = await supabase.functions.invoke(
-        'generate-certificate/verify-certificate',
+        'generate-certificate/verify',
         {
-          body
+          body: { certificateId: selectedCertificate.id },
         }
       );
 

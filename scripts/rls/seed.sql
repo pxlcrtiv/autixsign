@@ -43,3 +43,18 @@ INSERT INTO public.signature_recipients
   ('ffffffff-0000-0000-0000-000000000004',
    'eeeeeeee-0000-0000-0000-000000000003', NULL,
    'dave@example.com', 'Dave', 'signer', 'pending', 'tok-processed');
+
+-- Certificates fixtures (issue #50): an admin and one certificate attached to
+-- the sender's document, for the certificates RLS assertions.
+INSERT INTO auth.users (id, email) VALUES
+  ('44444444-4444-4444-4444-444444444444', 'admin@example.com');
+
+INSERT INTO public.user_roles (user_id, role) VALUES
+  ('44444444-4444-4444-4444-444444444444', 'admin');
+
+INSERT INTO public.certificates
+  (id, document_id, certificate_data, hash_value, generated_at, expires_at, status, type) VALUES
+  ('aaaaaaaa-0000-0000-0000-000000000001',
+   'dddddddd-0000-0000-0000-000000000001',
+   '{"documentTitle":"Contract for Signing"}',
+   'seed-hash', now(), now() + interval '1 year', 'valid', 'standard');

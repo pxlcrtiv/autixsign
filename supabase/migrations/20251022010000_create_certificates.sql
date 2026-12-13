@@ -57,13 +57,16 @@ CREATE POLICY "Recipients can view certificates for received documents" ON publi
   );
 
 -- Admin can manage all certificates
+-- (auth.has_role(text) is not a Supabase platform function — every fresh
+-- install failed here until issue #50; the two-argument public.has_role is
+-- the function this schema actually defines.)
 CREATE POLICY "Admin can manage all certificates" ON public.certificates
-  USING (auth.has_role('admin'));
+  USING (public.has_role(auth.uid(), 'admin'));
 
 -- Insert/update/delete policy for admins
 CREATE POLICY "Admin full access to certificates" ON public.certificates
-  USING (auth.has_role('admin'))
-  WITH CHECK (auth.has_role('admin'));
+  USING (public.has_role(auth.uid(), 'admin'))
+  WITH CHECK (public.has_role(auth.uid(), 'admin'));
 
 
 -- Create indexes for better performance
