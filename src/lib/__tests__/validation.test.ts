@@ -123,6 +123,9 @@ describe('Validation Module', () => {
       expect(() => nameSchema.parse("O'Connor")).not.toThrow();
       expect(() => nameSchema.parse('Mary-Jane')).not.toThrow();
       expect(() => nameSchema.parse('Dr. Smith')).not.toThrow();
+      // international names must pass (spec review of #24)
+      expect(() => nameSchema.parse('José García')).not.toThrow();
+      expect(() => nameSchema.parse('李雷')).not.toThrow();
     });
 
     it('should reject invalid names', () => {

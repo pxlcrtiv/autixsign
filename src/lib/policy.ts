@@ -29,42 +29,48 @@ export function checkPasswordStrength(password: string): {
 } {
   const feedback: string[] = [];
   let score = 0;
-  const { minLength, specialChars } = PASSWORD_POLICY;
-  const specialCharRegex = new RegExp(`[${specialChars.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}]`);
+  const specialCharRegex = new RegExp(
+    `[${PASSWORD_POLICY.specialChars.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')}]`
+  );
 
-  if (password.length < minLength) {
-    feedback.push(`Password must be at least ${minLength} characters long`);
-  } else {
-    score += 1;
-  }
+  const {
+    minLength,
+    requireUppercase,
+    requireLowercase,
+    requireNumber,
+    requireSpecial,
+  } = PASSWORD_POLICY;
 
-  if (!/[A-Z]/.test(password)) {
-    feedback.push('Password must contain at least one uppercase letter');
-  } else {
-    score += 1;
-  }
+  // Every rule derives from its policy flag (ADR-0001: flipping a flag in
+  // PASSWORD_POLICY moves the gate and the meter together).
+  const satisfied = (required: boolean, ok: boolean, message: string) => {
+    if (!required || ok) {
+      score += 1;
+    } else {
+      feedback.push(message);
+    }
+  };
 
-  if (!/[a-z]/.test(password)) {
-    feedback.push('Password must contain at least one lowercase letter');
-  } else {
-    score += 1;
-  }
+  satisfied(
+    true,
+    password.length >= minLength,
+    `Password must be at least ${minLength} characters long`
+  );
+  satisfied(requireUppercase, /[A-Z]/.test(password), 'Password must contain at least one uppercase letter');
+  satisfied(requireLowercase, /[a-z]/.test(password), 'Password must contain at least one lowercase letter');
+  satisfied(requireNumber, /[0-9]/.test(password), 'Password must contain at least one number');
+  satisfied(requireSpecial, specialCharRegex.test(password), 'Password must contain at least one special character');
 
-  if (!/[0-9]/.test(password)) {
-    feedback.push('Password must contain at least one number');
-  } else {
-    score += 1;
-  }
-
-  if (!specialCharRegex.test(password)) {
-    feedback.push('Password must contain at least one special character');
-  } else {
-    score += 1;
+  const withinMaxLength = password.length <= PASSWORD_POLICY.maxLength;
+  if (!withinMaxLength) {
+    feedback.push(`Password must be at most ${PASSWORD_POLICY.maxLength} characters long`);
   }
 
   return {
     score,
     feedback,
-    isStrong: score === 5
+    // Mirrors the gate exactly: a password the schema rejects can never
+    // read as "Strong" in the meter (ADR-0001).
+    isStrong: score === 5 && withinMaxLength
   };
 }

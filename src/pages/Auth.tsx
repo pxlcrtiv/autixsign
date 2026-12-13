@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { PenTool, AlertCircle, CheckCircle, Eye, EyeOff, Mail } from 'lucide-react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { emailSchema, passwordSchema, nameSchema } from "@/lib/validation";
-import { checkPasswordStrength } from "@/lib/policy";
+import { PasswordStrengthMeter } from "@/components/PasswordStrengthMeter";
 
 const Auth = () => {
   const { signIn, signUp, resetPassword, user, loading } = useAuth();
@@ -290,41 +290,7 @@ const Auth = () => {
                       value={signupPassword}
                       onChange={(e) => setSignupPassword(e.target.value)}
                     />
-                    {signupPassword.length > 0 && (() => {
-                      const strength = checkPasswordStrength(signupPassword);
-                      return (
-                        <div data-testid="password-strength" className="mt-2 space-y-1">
-                          <div className="flex items-center gap-2">
-                            <div className="h-1.5 flex-1 rounded bg-muted overflow-hidden">
-                              <div
-                                className={`h-1.5 transition-all ${
-                                  strength.isStrong
-                                    ? 'bg-green-500'
-                                    : strength.score >= 3
-                                      ? 'bg-yellow-500'
-                                      : 'bg-red-500'
-                                }`}
-                                style={{ width: `${(strength.score / 5) * 100}%` }}
-                              />
-                            </div>
-                            <span
-                              className={`text-xs ${
-                                strength.isStrong ? 'text-green-600 font-medium' : 'text-muted-foreground'
-                              }`}
-                            >
-                              {strength.isStrong ? 'Strong password' : `Strength ${strength.score}/5`}
-                            </span>
-                          </div>
-                          {strength.feedback.length > 0 && (
-                            <ul className="text-xs text-muted-foreground list-disc list-inside space-y-0.5">
-                              {strength.feedback.map((item) => (
-                                <li key={item}>{item}</li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-                      );
-                    })()}
+                    <PasswordStrengthMeter password={signupPassword} />
                   </div>
                   <Button 
                     type="submit" 

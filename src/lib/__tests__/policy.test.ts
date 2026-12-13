@@ -49,6 +49,14 @@ describe('checkPasswordStrength', () => {
     expect(result.feedback.some((f) => f.includes('special character'))).toBe(true);
   });
 
+  it('never reports Strong for a password the gate rejects (maxLength)', () => {
+    const overlong = 'Aa1!' + 'x'.repeat(200);
+    const result = checkPasswordStrength(overlong);
+    expect(result.score).toBe(5);
+    expect(result.isStrong).toBe(false);
+    expect(result.feedback.some((f) => f.includes('128 characters'))).toBe(true);
+  });
+
   describe('ADR-0001 policy alignment', () => {
     it('requires a special character to be strong', () => {
       expect(checkPasswordStrength('Str0ngPass').isStrong).toBe(false);

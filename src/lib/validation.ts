@@ -147,8 +147,8 @@ export const nameSchema = z
   .string()
   .min(1, { message: 'Name is required' })
   .max(100, { message: 'Name must be less than 100 characters' })
-  .regex(/^[a-zA-Z\s\-'.]+$/, {
-    message: 'Name can only contain letters, spaces, hyphens, apostrophes, and periods'
+  .regex(/^[\p{L}\p{M}\s\-'’.]+$/u, {
+    message: 'Name can only contain letters (any language), spaces, hyphens, apostrophes, and periods'
   });
 
 export const documentTitleSchema = z
