@@ -10,10 +10,12 @@ cd "$(dirname "$0")/.."
 
 SUPABASE_BIN="${SUPABASE_BIN:-supabase}"
 
-# 1) stack up (idempotent)
-if ! "$SUPABASE_BIN" status --output json 2>/dev/null | grep -q '"unreachable": false'; then
-  echo "==> starting supabase local stack"
-  "$SUPABASE_BIN" start
+# 1) stack up (idempotent). Exclude services the suite never touches —
+#    Studio/logflare alone are >1GB of images and this host's disk is tight.
+EXCLUDE="${SUPABASE_EXCLUDE:-studio,logflare,vector,postgres-meta,supavisor,mailpit,imgproxy}"
+if [ -z "$(docker ps -q --filter name=supabase_db_)" ]; then
+  echo "==> starting supabase local stack (excluding: $EXCLUDE)"
+  "$SUPABASE_BIN" start --exclude "$EXCLUDE"
 fi
 
 # 2) local env for vite (mode e2e loads .env.e2e)
