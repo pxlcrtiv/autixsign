@@ -5,18 +5,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from "@/hooks/use-toast";
 import { documentLimitFor } from "@/lib/planLimits";
 import type { Document } from "@/types";
+import type { Database } from '@/integrations/supabase/types';
 
 export type DashboardTab = 'documents' | 'requests' | 'activity' | 'settings';
 
-interface UserProfile {
-  id: string;
-  full_name: string | null;
-  email: string;
-  company: string | null;
-  subscription_status: string | null;
-  subscription_expires_at: string | null;
-  created_at: string;
-}
+// One source of truth: the generated profiles row (the hand-rolled copy
+// duplicated the table's shape — standards review of ticket #25).
+type UserProfile = Database['public']['Tables']['profiles']['Row'];
 
 interface SignatureRecipient {
   name: string;

@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { TabsContent } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, Filter } from 'lucide-react';
+import { Search, Filter, CheckCircle, AlertTriangle, Clock, Activity } from 'lucide-react';
 import type { AdminDashboardController } from '@/hooks/useAdminData';
 
 interface AuditTrailTabProps {
@@ -11,6 +11,24 @@ interface AuditTrailTabProps {
 }
 
 export const AuditTrailTab = ({ controller }: AuditTrailTabProps) => {
+
+// Audit-action → icon (moved out of the data hook: presentation, not data)
+function getActionIcon(action: string) {
+  switch (action.toLowerCase()) {
+    case 'created':
+    case 'sent':
+    case 'completed':
+      return <CheckCircle className="w-4 h-4 text-green-500" />;
+    case 'voided':
+    case 'failed':
+      return <AlertTriangle className="w-4 h-4 text-red-500" />;
+    case 'reminded':
+    case 'viewed':
+      return <Clock className="w-4 h-4 text-amber-500" />;
+    default:
+      return <Activity className="w-4 h-4 text-blue-500" />;
+  }
+}
   const {
     logFilter,
     setLogFilter,
@@ -26,7 +44,6 @@ export const AuditTrailTab = ({ controller }: AuditTrailTabProps) => {
     auditLogs,
     loadingLogs,
     formatDate,
-    getActionIcon,
   } = controller;
 
   return (

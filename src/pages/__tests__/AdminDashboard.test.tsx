@@ -54,7 +54,6 @@ const { controllerFixture } = vi.hoisted(() => ({
     handleViewCertificate: vi.fn(),
     handleVerifyCertificate: vi.fn(),
     formatDate: vi.fn(),
-    getActionIcon: vi.fn(),
     handleSignOut: vi.fn(),
   },
 }));

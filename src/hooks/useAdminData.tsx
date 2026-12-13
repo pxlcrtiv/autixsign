@@ -5,7 +5,7 @@ import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
 import type { Database } from '@/integrations/supabase/types';
 import type { DocumentStatus } from "@/types";
-import { Activity, AlertTriangle, CheckCircle, Clock } from 'lucide-react';
+import {  } from 'lucide-react';
 
 interface AdminStats {
   totalUsers: number;
@@ -297,7 +297,9 @@ export const useAdminData = () => {
     setLogFilter('all');
     setSearchQuery('');
     setDateRange('7d');
-    setSelectedRequestId('');
+    // Restore the Select's default item ('all'), not the old empty sentinel
+    // — behaviour-identical request (both falsy), correct control state.
+    setSelectedRequestId('all');
   };
 
   // View document certificate
@@ -407,24 +409,6 @@ export const useAdminData = () => {
     }).format(date);
   };
 
-  // Get action icon
-  const getActionIcon = (action: string) => {
-    switch (action.toLowerCase()) {
-      case 'created':
-      case 'sent':
-      case 'completed':
-        return <CheckCircle className="w-4 h-4 text-green-500" />;
-      case 'voided':
-      case 'failed':
-        return <AlertTriangle className="w-4 h-4 text-red-500" />;
-      case 'reminded':
-      case 'viewed':
-        return <Clock className="w-4 h-4 text-amber-500" />;
-      default:
-        return <Activity className="w-4 h-4 text-blue-500" />;
-    }
-  };
-
   const handleSignOut = async () => {
     await signOut();
   };
@@ -472,7 +456,6 @@ export const useAdminData = () => {
     handleViewCertificate,
     handleVerifyCertificate,
     formatDate,
-    getActionIcon,
     handleSignOut,
   };
 };
