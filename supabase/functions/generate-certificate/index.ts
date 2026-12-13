@@ -5,8 +5,6 @@ import { EnhancedCertificate } from './enhanced-certificate.ts';
 import type {
   CertificatePayload,
   CertificateVerificationResult,
-  EnhancedCertificateResult,
-  EnhancedDocumentCertificateResult,
 } from './enhanced-certificate.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 import { corsHeaders as baseCorsHeaders, securityHeaders } from "../_shared/cors.ts";
@@ -41,15 +39,6 @@ function calculateExpirationDate(years = 5): string {
   return now.toISOString();
 }
 
-// Result shape for legacy (standard) signature certificates
-interface StandardCertificateResult {
-  success: boolean;
-  certificateId: string;
-  certificate: CertificatePayload;
-  hash: string;
-  version: string;
-}
-
 // Result shape for legacy (standard) document certificates
 interface StandardDocumentCertificateResult {
   success: boolean;
@@ -75,162 +64,12 @@ interface RecipientRow {
   status: string;
 }
 
-// Row shape used when reading from the certificates table
-interface CertificateRow {
-  id: string;
-  certificate_data: CertificatePayload;
-  status: string;
-  generated_at: string;
-  expires_at: string;
-  hash_value: string;
-}
 
-// Summary of a stored certificate returned to API callers
-interface CertificateSummary {
-  certificateId: string;
-  certificate: CertificatePayload;
-  status: string;
-  generatedAt: string;
-  expiresAt: string;
-  hash: string;
-}
 
-interface CertificateListResult {
-  success: boolean;
-  certificates: CertificateSummary[];
-  total: number;
-}
-
-interface CertificateResult {
-  success: boolean;
-  certificate: CertificatePayload;
-  status: string;
-  generatedAt: string;
-  expiresAt: string;
-  hash: string;
-  type: string;
-}
 
 // Standard certificate for a signature - legacy support
-async function generateSignatureCertificate(signatureId: string): Promise<StandardCertificateResult> {
-  // Get signature data
-  const { data: signature, error: signatureError } = await supabaseClient
-    .from('signatures')
-    .select('*, documents(*), signature_requests(*)')
-    .eq('id', signatureId)
-    .single();
-
-  if (signatureError || !signature) {
-    throw new Error('Signature not found');
-  }
-
-  // Get recipient data
-  const { data: recipient } = await supabaseClient
-    .from('signature_recipients')
-    .select('*')
-    .eq('email', signature.signer_email)
-    .eq('signature_request_id', signature.signature_requests.id)
-    .single();
-
-  if (!recipient) {
-    throw new Error('Recipient not found');
-  }
-
-  // Get verification data
-  const { data: verification } = await supabaseClient
-    .from('signature_verifications')
-    .select('*')
-    .eq('signature_id', signatureId)
-    .single();
-
-  // Get legal timestamp if available
-  const { data: timestamp } = await supabaseClient
-    .from('legal_timestamps')
-    .select('*')
-    .eq('signature_id', signatureId)
-    .single();
-
-  // Create certificate data
-  const certificateData = {
-    type: 'signature_certificate',
-    version: '1.0',
-    certificateId: crypto.randomUUID(),
-    signatureId: signature.id,
-    documentId: signature.document_id,
-    documentTitle: signature.documents.title,
-    documentFileName: signature.documents.file_name,
-    signer: {
-      name: signature.signer_name,
-      email: signature.signer_email,
-      ipAddress: recipient.ip_address || 'unknown',
-    },
-    signatureDetails: {
-      signedAt: signature.signed_at,
-      status: signature.status,
-    },
-    requestDetails: {
-      requestId: signature.signature_requests.id,
-      senderName: signature.signature_requests.sender_name || 'Unknown',
-      senderEmail: signature.signature_requests.sender_email || 'Unknown',
-      requestedAt: signature.signature_requests.created_at,
-    },
-    verification: verification ? {
-      hash: verification.signature_hash,
-      documentHash: verification.document_hash,
-      timestamp: verification.timestamp,
-    } : null,
-    legalTimestamp: timestamp ? {
-      timestamp: timestamp.timestamp,
-      hash: timestamp.hash_value,
-      verificationCode: timestamp.proof ? 
-        JSON.parse(timestamp.proof).verificationCode : null,
-    } : null,
-    generatedAt: new Date().toISOString(),
-    expiresAt: calculateExpirationDate(),
-    verificationCode: generateVerificationCode(),
-    metadata: {
-      platform: 'AutoSign',
-      environment: Deno.env.get('NODE_ENV') || 'production',
-    },
-  };
-
-  // Create a cryptographic hash of the certificate data
-  const hash = crypto.createHash('sha256')
-    .update(JSON.stringify(certificateData))
-    .digest('hex');
-
-  // Store certificate in database
-  const { data, error } = await supabaseClient
-    .from('certificates')
-    .insert({
-      signature_id: signatureId,
-      certificate_data: certificateData,
-      hash_value: hash,
-      generated_at: certificateData.generatedAt,
-      expires_at: certificateData.expiresAt,
-      status: 'valid',
-    })
-    .select()
-    .single();
-
-  if (error) {
-    throw error;
-  }
-
-  return {
-    success: true,
-    certificateId: data.id,
-    certificate: certificateData,
-    hash: data.hash_value,
-    version: 'standard'
-  };
-}
 
 // Enhanced certificate for a signature
-async function generateEnhancedSignatureCert(signatureId: string): Promise<EnhancedCertificateResult> {
-  const enhancedCert = new EnhancedCertificate();
-  return enhancedCert.generateEnhancedSignatureCertificate(signatureId);
-}
 
 // Standard certificate for a document (all signatures) - legacy support
 async function generateDocumentCertificate(signatureRequestId: string): Promise<StandardDocumentCertificateResult> {
@@ -343,6 +182,7 @@ async function generateDocumentCertificate(signatureRequestId: string): Promise<
       generated_at: certificateData.generatedAt,
       expires_at: certificateData.expiresAt,
       status: 'valid',
+      type: 'standard',
     })
     .select()
     .single();
@@ -359,12 +199,6 @@ async function generateDocumentCertificate(signatureRequestId: string): Promise<
     totalSigners: signatures.length,
     version: 'standard'
   };
-}
-
-// Enhanced certificate for a document
-async function generateEnhancedDocumentCert(documentId: string): Promise<EnhancedDocumentCertificateResult> {
-  const enhancedCert = new EnhancedCertificate();
-  return enhancedCert.generateEnhancedDocumentCertificate(documentId);
 }
 
 // Standard certificate verification
@@ -486,93 +320,6 @@ async function verifyCertificate(certificateId: string): Promise<CertificateVeri
   };
 }
 
-// Get certificate by ID
-async function getCertificate(certificateId: string): Promise<CertificateResult> {
-  const { data: certificate, error } = await supabaseClient
-    .from('certificates')
-    .select('*')
-    .eq('id', certificateId)
-    .single();
-
-  if (error || !certificate) {
-    throw new Error('Certificate not found');
-  }
-
-  // Check if certificate is expired
-  const now = new Date();
-  const expiresAt = new Date(certificate.expires_at);
-  if (now > expiresAt && certificate.status === 'valid') {
-    // Update certificate status to expired
-    await supabaseClient
-      .from('certificates')
-      .update({ status: 'expired' })
-      .eq('id', certificateId);
-    certificate.status = 'expired';
-  }
-
-  return {
-    success: true,
-    certificate: certificate.certificate_data,
-    status: certificate.status,
-    generatedAt: certificate.generated_at,
-    expiresAt: certificate.expires_at,
-    hash: certificate.hash_value,
-    type: certificate.type || 'standard'
-  };
-}
-
-// Get certificates for a document
-async function getDocumentCertificates(documentId: string): Promise<CertificateListResult> {
-  const { data: certificates, error } = await supabaseClient
-    .from('certificates')
-    .select('*')
-    .eq('document_id', documentId)
-    .order('generated_at', { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return {
-    success: true,
-    certificates: certificates.map((cert: CertificateRow) => ({
-      certificateId: cert.id,
-      certificate: cert.certificate_data,
-      status: cert.status,
-      generatedAt: cert.generated_at,
-      expiresAt: cert.expires_at,
-      hash: cert.hash_value,
-    })),
-    total: certificates.length,
-  };
-}
-
-// Get certificates for a signature
-async function getSignatureCertificates(signatureId: string): Promise<CertificateListResult> {
-  const { data: certificates, error } = await supabaseClient
-    .from('certificates')
-    .select('*')
-    .eq('signature_id', signatureId)
-    .order('generated_at', { ascending: false });
-
-  if (error) {
-    throw error;
-  }
-
-  return {
-    success: true,
-    certificates: certificates.map((cert: CertificateRow) => ({
-      certificateId: cert.id,
-      certificate: cert.certificate_data,
-      status: cert.status,
-      generatedAt: cert.generated_at,
-      expiresAt: cert.expires_at,
-      hash: cert.hash_value,
-    })),
-    total: certificates.length,
-  };
-}
-
 // Verify user access to generate a certificate
 // Rate limiting check using Redis
 async function checkRateLimitForCertificate(operation: string, authHeader: string | null, req: Request) {
@@ -612,7 +359,7 @@ async function handler(req: Request): Promise<Response> {
     const endpoint = path[path.length - 1];
 
     // Check authentication for certain endpoints
-    if (endpoint !== 'verify' && endpoint !== 'get') {
+    if (endpoint !== 'verify') {
       const authHeader = req.headers.get('Authorization');
       if (!authHeader) {
         return new Response(
@@ -633,51 +380,6 @@ async function handler(req: Request): Promise<Response> {
 
     // Handle different endpoints
     switch (endpoint) {
-      case 'signature': {
-        // Implement rate limiting
-        const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
-        if (!rateLimitResult.allowed) {
-          return sendRateLimitResponse(rateLimitResult);
-        }
-
-        const { signatureId, certificateType = 'standard' } = await req.json();
-        if (!signatureId) {
-          throw new Error('signatureId is required');
-        }
-
-
-        let result;
-        if (certificateType === 'enhanced') {
-          result = await generateEnhancedSignatureCert(signatureId);
-        } else {
-          result = await generateSignatureCertificate(signatureId);
-        }
-        return new Response(
-          JSON.stringify(result),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      case 'enhanced-signature': {
-        // Implement rate limiting
-        const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
-        if (!rateLimitResult.allowed) {
-          return sendRateLimitResponse(rateLimitResult);
-        }
-
-        const { signatureId } = await req.json();
-        if (!signatureId) {
-          throw new Error('signatureId is required');
-        }
-
-
-        const result = await generateEnhancedSignatureCert(signatureId);
-        return new Response(
-          JSON.stringify(result),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
       case 'document': {
         // Implement rate limiting
         const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
@@ -685,42 +387,19 @@ async function handler(req: Request): Promise<Response> {
           return sendRateLimitResponse(rateLimitResult);
         }
 
-        // API field name is documentId; the value is the signature request id (issue #48).
-        const { documentId: signatureRequestId, certificateType = 'standard' } = await req.json();
+        // API field name is documentId; the value is the signature request id
+        // (issue #48). Issue #50 item 4: the old `certificateType ===
+        // 'enhanced'` branch was unreachable — complete-signature is the only
+        // caller and never sends certificateType — so it is deleted along
+        // with its broken helper (item 3). The old guard also referenced an
+        // undeclared `documentId` (the value was destructured into
+        // signatureRequestId), a ReferenceError on every call.
+        const { documentId } = await req.json();
         if (!documentId) {
           throw new Error('documentId is required');
         }
 
-
-        let result;
-        if (certificateType === 'enhanced') {
-          result = await generateEnhancedDocumentCert(documentId);
-        } else {
-          result = await generateDocumentCertificate(signatureRequestId);
-        }
-        return new Response(
-          JSON.stringify(result),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      case 'enhanced-document': {
-        // Implement rate limiting
-        const rateLimitResult = await checkRateLimitForCertificate('certificate-generation', authHeader, req);
-        if (!rateLimitResult.allowed) {
-          return sendRateLimitResponse(rateLimitResult);
-        }
-
-        // API field name is documentId; the value is the signature request
-        // id on the standard path — generateEnhancedDocumentCert still
-        // expects a document id and is audited under issue #50.
-        const { documentId: signatureRequestId } = await req.json();
-        if (!signatureRequestId) {
-          throw new Error('documentId is required');
-        }
-
-
-        const result = await generateEnhancedDocumentCert(signatureRequestId);
+        const result = await generateDocumentCertificate(documentId);
         return new Response(
           JSON.stringify(result),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -733,42 +412,6 @@ async function handler(req: Request): Promise<Response> {
           throw new Error('certificateId is required');
         }
         const result = await verifyCertificate(certificateId);
-        return new Response(
-          JSON.stringify(result),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      case 'get': {
-        const { certificateId } = await req.json();
-        if (!certificateId) {
-          throw new Error('certificateId is required');
-        }
-        const result = await getCertificate(certificateId);
-        return new Response(
-          JSON.stringify(result),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      case 'document-certificates': {
-        const { documentId } = await req.json();
-        if (!documentId) {
-          throw new Error('documentId is required');
-        }
-        const result = await getDocumentCertificates(documentId);
-        return new Response(
-          JSON.stringify(result),
-          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-
-      case 'signature-certificates': {
-        const { signatureId } = await req.json();
-        if (!signatureId) {
-          throw new Error('signatureId is required');
-        }
-        const result = await getSignatureCertificates(signatureId);
         return new Response(
           JSON.stringify(result),
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
