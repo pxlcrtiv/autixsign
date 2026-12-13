@@ -17,8 +17,8 @@
 // works deployed too. Vitest aliases the URL back to node_modules, so this
 // module stays testable (see auth.test.ts).
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import type { SupabaseClient, User } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import type { SupabaseClient, User } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 
 export interface AuthenticatedCaller {
   user: User;

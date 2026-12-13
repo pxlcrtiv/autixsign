@@ -50,7 +50,8 @@ if [ -f "$PROXY_SCRIPT" ]; then
   pkill -f dnsfix-proxy.py 2>/dev/null || true
   nohup python3 "$PROXY_SCRIPT" >/dev/null 2>&1 &
   sleep 1
-  echo "==> dns proxy on 127.0.0.1:8888"
+  export E2E_PROXY=1
+  echo "==> dns proxy on 127.0.0.1:8888 (E2E_PROXY=1)"
 fi
 
 # 5) run the suite

@@ -33,10 +33,29 @@ test.describe('Document Signing Flow', () => {
     await page.fill('#signup-email', TEST_USER_EMAIL);
     await page.fill('#signup-password', TEST_USER_PASSWORD);
     await page.click('button:has-text("Create Account")');
-    await page.waitForTimeout(1500);
 
-    // If the account already exists (repeat run), sign in instead.
-    if (page.url().includes('/auth')) {
+    // Success navigates to /dashboard. A repeat run hits "already
+    // registered" — but ANY other failure must fail loudly instead of being
+    // mistaken for "account exists" (the old check did exactly that).
+    const reachedDashboard = await page
+      .waitForURL(/.*\/dashboard/, { timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+
+    if (!reachedDashboard) {
+      const errorText = (
+        await page
+          .locator('[role="alert"], [class*="destructive"]')
+          .allTextContents()
+          .catch(() => [] as string[])
+      ).join(' | ');
+      if (!/already|exist/i.test(errorText)) {
+        throw new Error(
+          `Signup neither reached the dashboard nor reported an existing account. ` +
+            `url=${page.url()} errors=${errorText || '(none visible)'}`
+        );
+      }
+      // The account already exists (repeat run) — sign in instead.
       await page.getByRole('tab', { name: 'Sign In' }).click();
       await page.fill('#signin-email', TEST_USER_EMAIL);
       await page.fill('#signin-password', TEST_USER_PASSWORD);

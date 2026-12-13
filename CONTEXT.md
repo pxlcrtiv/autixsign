@@ -63,6 +63,7 @@ Coverage note: the pure-logic core and the security policies are what the tests 
 - **ADR-0004** — watermarking writes per-request copies (`signature_requests.watermarked_file_path`); shared documents are never overwritten.
 - **ADR-0005** — expiration reminders run on a daily pg_cron job that reads `CRON_SECRET` from Vault (seeded once, never committed); `reminderPolicy.shouldRemind` owns the nudge rules.
 - **Migration-edit rule (#50, Dec 2026)** — a migration that fails aborts every later file, so a correctness bug in an applied migration must be fixed *in that file* (fresh installs never reach a forward fix) **and** mirrored by an idempotent forward migration for databases already past it. Precedent: `auth.has_role` + `signature_requests` shadowing fixes in `20251005*`/`20251022*`, mirrored by `20261213070000_rls_policy_forward_fixes.sql`.
+- **Migration rename (#e2e, Dec 2026)** — `20251106100000_fix_security_vulnerabilities` → `20251106110000`: two files shared one `schema_migrations` version, so every fresh install aborted mid-apply. Rename only — content unchanged (idempotent SQL), application order preserved; no reachable environment recorded the old version (the hosted project is gone; the local stack failed on the collision).
 
 ## Known gaps
 

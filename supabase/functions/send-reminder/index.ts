@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { Resend } from 'npm:resend@4';
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { createResendClient, EMAIL_SKIP_REASON } from "../_shared/resend.ts";
 import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import { shouldRemind, REMINDER_WINDOW_DAYS } from "../_shared/reminderPolicy.ts";
@@ -12,9 +12,9 @@ const supabase = createClient(
   Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
 );
 
-// The Resend constructor THROWS without a key — never build one blindly.
-const resendKey = Deno.env.get('RESEND_API_KEY');
-const resend = resendKey ? new Resend(resendKey) : null;
+// Never construct Resend without a key — the constructor throws
+// (see _shared/resend.ts).
+const resend = createResendClient();
 
 // Email template for signature reminders
 const reminderEmailTemplate = ({
@@ -162,7 +162,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
         }
 
         // Send email via Resend
-        if (!resend) throw new Error('RESEND_API_KEY not set — email skipped');
+        if (!resend) throw new Error(EMAIL_SKIP_REASON);
         const emailResponse = await resend.emails.send({
           from: `AutoSign <${Deno.env.get('EMAIL_FROM')}>`,
           to: recipient.email,
@@ -306,7 +306,7 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
           }
 
           // Send email — Resend reports failures via `error`, not throws
-          if (!resend) throw new Error('RESEND_API_KEY not set — email skipped');
+          if (!resend) throw new Error(EMAIL_SKIP_REASON);
           const { error: sendError } = await resend.emails.send({
             from: `AutoSign <${Deno.env.get('EMAIL_FROM')}>`,
             to: recipient.email,

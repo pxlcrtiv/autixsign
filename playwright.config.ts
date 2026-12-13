@@ -15,13 +15,15 @@ export default defineConfig({
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:8080',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // The host machine's system DNS (getaddrinfo) intermittently dies; the
-    // browser resolves through a local CONNECT proxy that does its own raw
-    // UDP DNS instead. Localhost traffic bypasses it.
-    proxy: {
-      server: 'http://127.0.0.1:8888',
-      bypass: 'localhost,127.0.0.1',
-    },
+    // Opt-in only (E2E_PROXY=1, set by scripts/e2e-local.sh when it starts
+    // the raw-DNS CONNECT proxy): the host machine's system DNS
+    // (getaddrinfo) intermittently dies, so THIS host needs the browser to
+    // resolve through it. Hard-wiring it made every test fail whenever the
+    // proxy was absent. Localhost traffic always bypasses it.
+    proxy:
+      process.env.E2E_PROXY === '1'
+        ? { server: 'http://127.0.0.1:8888', bypass: 'localhost,127.0.0.1' }
+        : undefined,
   },
   projects: [
     {

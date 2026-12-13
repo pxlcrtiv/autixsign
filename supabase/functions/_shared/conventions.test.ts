@@ -66,3 +66,47 @@ describe('ADR-0003: shared auth preamble', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('vitest aliases for edge-runtime remote specifiers', () => {
+  // Deno resolves `npm:` and esm.sh URLs at the edge; vitest runs the same
+  // modules through node, which cannot — so every such specifier needs an
+  // alias back into node_modules. Without this pin, bumping a specifier and
+  // forgetting the alias breaks the unit suite silently (or worse, tests a
+  // different version than ships).
+  const SPECIFIER = /from\s+["'](npm:[^"']+|https:\/\/esm\.sh\/[^"']+)["']/g;
+
+  function collectSpecifiers(): string[] {
+    const files = [
+      ...indexFiles(),
+      ...readdirSync(FUNCTIONS_DIR)
+        .filter((entry) => statSync(join(FUNCTIONS_DIR, entry)).isDirectory())
+        .flatMap((dir) =>
+          readdirSync(join(FUNCTIONS_DIR, dir))
+            .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+            .map((f) => join(FUNCTIONS_DIR, dir, f))
+        ),
+    ];
+    const found = new Set<string>();
+    for (const file of files) {
+      const content = readFileSync(file, 'utf8');
+      for (const match of content.matchAll(SPECIFIER)) found.add(match[1]);
+    }
+    return [...found];
+  }
+
+  it('has a vitest alias for every npm:/esm.sh specifier the functions import', () => {
+    const config = readFileSync(
+      join(dirname(dirname(fileURLToPath(import.meta.url))), '..', '..', 'vitest.config.ts'),
+      'utf8'
+    );
+    const missing = collectSpecifiers().filter((spec) => !config.includes(spec));
+    expect(missing).toEqual([]);
+  });
+
+  it('actually finds the specifiers (guard against a dead regex)', () => {
+    const specs = collectSpecifiers();
+    expect(specs.length).toBeGreaterThanOrEqual(3);
+    expect(specs.some((s) => s.startsWith('npm:'))).toBe(true);
+    expect(specs.some((s) => s.startsWith('https://esm.sh/'))).toBe(true);
+  });
+});

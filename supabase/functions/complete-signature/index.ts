@@ -1,9 +1,9 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import { corsHeaders } from "../_shared/cors.ts";
-import { Resend } from 'npm:resend@4';
+import { createResendClient, EMAIL_SKIP_REASON } from "../_shared/resend.ts";
 import { buildCompletionEmails, sendCompletionEmails } from "../_shared/completionEmail.ts";
 import { callEdgeFunction } from "../_shared/callFunction.ts";
 
@@ -342,17 +342,16 @@ serve(async (req) => {
           })),
         });
 
-        const apiKey = Deno.env.get("RESEND_API_KEY");
-        if (!apiKey) {
-          console.error(
-            "Completion notifications: RESEND_API_KEY is not set — every send will fail"
-          );
+        const transport = createResendClient();
+        if (!transport) {
+          console.error(`Completion notifications: ${EMAIL_SKIP_REASON}`);
+        } else {
+          const outcome = await sendCompletionEmails({
+            emails,
+            transport,
+          });
+          console.log("Completion notifications:", outcome);
         }
-        const outcome = await sendCompletionEmails({
-          emails,
-          transport: new Resend(apiKey),
-        });
-        console.log("Completion notifications:", outcome);
       } catch (notifyError) {
         console.error("Completion notifications failed:", notifyError);
       }

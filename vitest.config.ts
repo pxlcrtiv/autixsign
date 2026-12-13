@@ -23,7 +23,8 @@ export default defineConfig({
       // Edge functions import npm packages with Deno's `npm:` specifier;
       // under vitest they resolve to the same packages in node_modules.
       'npm:pdf-lib@1.17.1': 'pdf-lib',
-      'https://esm.sh/@supabase/supabase-js@2': '@supabase/supabase-js',
+      'npm:resend@4.8.0': 'resend',
+      'https://esm.sh/@supabase/supabase-js@2.80.0': '@supabase/supabase-js',
       'npm:date-fns@3.6.0': 'date-fns',
     },
   },
