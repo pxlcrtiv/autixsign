@@ -1,5 +1,4 @@
 -- Create certificates table
-go
 
 CREATE TABLE public.certificates (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
@@ -18,7 +17,6 @@ CREATE TABLE public.certificates (
 -- Enable RLS
 ALTER TABLE public.certificates ENABLE ROW LEVEL SECURITY;
 
-go
 
 -- Create RLS policies
 -- Users can view certificates for their documents
@@ -67,7 +65,6 @@ CREATE POLICY "Admin full access to certificates" ON public.certificates
   USING (auth.has_role('admin'))
   WITH CHECK (auth.has_role('admin'));
 
-go
 
 -- Create indexes for better performance
 CREATE INDEX idx_certificates_signature_id ON public.certificates USING btree (signature_id);

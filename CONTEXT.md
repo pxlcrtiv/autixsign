@@ -37,18 +37,21 @@ Single source of context for this repository. This file replaces the old pile of
 
 GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026 code review lives in issues **#17–#26**, wired with blocking dependencies. All are labelled `ready-for-agent`.
 
+## Decisions
+
+- **ADR-0001** — password floor: the signup gate and the strength meter derive from one `PASSWORD_POLICY` constant (`src/lib/policy.ts`).
+- **ADR-0002** — signing recipients are reached only through token-validated RPCs (`get_signing_context` / `decline_signing`); anonymous clients never touch the table directly.
+
 ## Known gaps (maintained here)
 
 From the Nov 2026 review — details and fixes live in the issues, not re-listed here:
 
-- RLS recipient policies were too permissive (`USING (true)`) — forgeable signatures (#17)
 - Several edge functions import a shared CORS module that doesn't exist (#18)
 - Watermarking, completion emails, and expiration reminders are implemented but never triggered (#20, #21, #22)
 
 Still open after the security-hardening chain:
 
 - `security.sanitizeEmail` and `validation.sanitizeEmail` are duplicated with different bodies — one must win.
-- Password policy split-brain: `passwordSchema` does not derive from `PASSWORD_POLICY` as ADR-0001 requires (a `§` password passes Zod, fails the strength meter).
 - `get_signing_context` document preview: anon signers can't create storage signed URLs, so the preview falls back to "not available".
 
 Keep this section honest: update it when issues close; delete entries rather than letting them rot.

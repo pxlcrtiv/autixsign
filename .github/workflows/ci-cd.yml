@@ -57,6 +57,21 @@ jobs:
         path: dist/
         retention-days: 7
 
+  rls-test:
+    name: RLS Test
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Install PostgreSQL
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq postgresql postgresql-contrib
+
+    - name: Run RLS regression harness
+      run: bash scripts/rls-test.sh
+
   security-audit:
     name: Security Audit
     runs-on: ubuntu-latest
