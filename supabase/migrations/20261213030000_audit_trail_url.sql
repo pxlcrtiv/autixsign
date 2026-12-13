@@ -1,6 +1,19 @@
--- Ticket #41: persist the generated audit-trail URL on the request so it
--- can be re-downloaded later (the column was written by generate-audit-trail
--- but never existed in any migration, so the update always failed).
+-- Ticket #41: persist the generated audit-trail file on the request so it
+-- can be re-downloaded later (the function wrote audit_trail_url to a
+-- column that never existed, and uploaded to a bucket that never existed).
+--
+-- The bucket is PRIVATE: audit-trail PDFs contain names, emails and IPs.
+-- Callers receive a short-lived signed URL; what we persist is the PATH.
 
 ALTER TABLE public.signature_requests
-  ADD COLUMN IF NOT EXISTS audit_trail_url TEXT;
+  ADD COLUMN IF NOT EXISTS audit_trail_path TEXT;
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'audit-trails',
+  'audit-trails',
+  false,
+  52428800,
+  ARRAY['application/pdf']
+)
+ON CONFLICT (id) DO NOTHING;

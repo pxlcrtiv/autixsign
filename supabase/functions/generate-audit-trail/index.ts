@@ -27,6 +27,9 @@ async function fetchFileFromStorage(bucket: string, path: string): Promise<Uint8
 }
 
 // Function to upload a file to Supabase Storage
+/** Signed-URL lifetime for audit-trail downloads (7 days). */
+const SIGNED_URL_TTL_SECONDS = 7 * 24 * 3600;
+
 async function uploadFileToStorage(
   bucket: string,
   path: string,
@@ -45,13 +48,18 @@ async function uploadFileToStorage(
     throw new Error(`Failed to upload file: ${error.message}`);
   }
 
-  // Generate a public URL for the uploaded file
-  const { data: { publicUrl } } = supabase
+  // The bucket is private (audit trails contain PII) — hand back a
+  // short-lived signed URL instead of a public one that would 403.
+  const { data: signed, error: signError } = await supabase
     .storage
     .from(bucket)
-    .getPublicUrl(path);
+    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
-  return publicUrl;
+  if (signError || !signed) {
+    throw new Error(signError?.message ?? 'Could not create signed URL');
+  }
+
+  return signed.signedUrl;
 }
 
 // Function to format dates consistently
@@ -481,7 +489,7 @@ const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
       await supabase
         .from('signature_requests')
         .update({
-          audit_trail_url: auditTrailUrl
+          audit_trail_path: auditTrailPath
         })
         .eq('id', signatureRequestId);
 
