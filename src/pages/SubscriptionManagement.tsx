@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
 import { paystackService, type PaystackCallbackResponse } from '@/services/paystack';
 import { Link } from 'react-router-dom';
+import { statusBadgeVariant } from "@/lib/statusPresentation";
 
 interface SubscriptionPlan {
   id: string;
@@ -275,17 +276,6 @@ const SubscriptionManagement = () => {
     });
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'active': return 'default';
-      case 'cancelled': return 'secondary';
-      case 'expired': return 'destructive';
-      case 'pending': return 'secondary';
-      case 'failed': return 'destructive';
-      case 'refunded': return 'outline';
-      default: return 'outline';
-    }
-  };
 
   const isSubscriptionActive = userSubscription && 
     userSubscription !== 'cancelled' && 
@@ -489,7 +479,7 @@ const SubscriptionManagement = () => {
                       </div>
                     </div>
                     <div className="flex items-center space-x-4">
-                      <Badge variant={getStatusColor(transaction.status)}>
+                      <Badge variant={statusBadgeVariant(transaction.status)}>
                         {transaction.status}
                       </Badge>
                       <Button 

@@ -9,6 +9,7 @@ import { CheckCircle, CreditCard, FileText, Download, RotateCcw } from "lucide-r
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
 import { paystackService, type PaystackCallbackResponse } from '@/services/paystack';
+import { statusBadgeVariant } from "@/lib/statusPresentation";
 
 interface SubscriptionPlan {
   id: string;
@@ -159,15 +160,6 @@ const Billing = () => {
     });
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed': return 'default';
-      case 'pending': return 'secondary';
-      case 'failed': return 'destructive';
-      case 'refunded': return 'outline';
-      default: return 'outline';
-    }
-  };
 
   if (loading) {
     return (
@@ -327,7 +319,7 @@ const Billing = () => {
                       </div>
                     </div>
                     <div className="flex items-center space-x-4">
-                      <Badge variant={getStatusColor(transaction.status)}>
+                      <Badge variant={statusBadgeVariant(transaction.status)}>
                         {transaction.status}
                       </Badge>
                       <Button 

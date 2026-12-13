@@ -11,6 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import { FileText, Upload as UploadIcon, CheckCircle, AlertCircle, PenTool, ArrowLeft, X, Eye } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { getErrorMessage } from "@/lib/errorHandler";
+import { documentLimitFor } from "@/lib/planLimits";
 
 interface FileWithPreview {
   file: File;
@@ -119,12 +120,10 @@ const Upload = () => {
     if (files.length === 0 || !user) return;
 
     // Check upload limit for free plan
-    const maxUploads = userPlan === 'free' ? 2 : 
-                      userPlan === 'monthly' ? 100 :
-                      userPlan === 'bimonthly' ? 200 : 1500;
+    const maxUploads = documentLimitFor(userPlan);
 
     if (userDocCount + files.length > maxUploads) {
-      setError(`Upload limit exceeded. Free plan allows ${maxUploads} documents. You have ${userDocCount} documents and are trying to upload ${files.length} more.`);
+      setError(`Upload limit exceeded. Your plan allows ${maxUploads} documents. You have ${userDocCount} documents and are trying to upload ${files.length} more.`);
       return;
     }
 

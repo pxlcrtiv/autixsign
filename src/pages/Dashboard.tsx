@@ -15,6 +15,9 @@ import PDFViewer from '../components/PDFViewer';
 import { Link } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
 import Dock, { getDockItemIcon } from '../components/Dock';
+import { documentLimitFor } from "@/lib/planLimits";
+import { documentStatusColor } from "@/lib/statusPresentation";
+import type { Document } from "@/types";
 
 type DashboardTab = 'documents' | 'requests' | 'activity' | 'settings';
 
@@ -26,18 +29,6 @@ interface UserProfile {
   subscription_status: string | null;
   subscription_expires_at: string | null;
   created_at: string;
-}
-
-interface Document {
-  id: string;
-  title: string;
-  file_path: string;
-  file_name: string;
-  file_size: number;
-  created_at: string;
-  updated_at: string;
-  status: string;
-  user_id: string;
 }
 
 const Dashboard = () => {
@@ -172,7 +163,10 @@ const Dashboard = () => {
       }));
 
       setProfile(profileData);
-      setDocuments(documentsData || []);
+      // documents.status is CHECK-constrained to DocumentStatus in the
+      // schema; the generated types carry it as plain string — narrow once
+      // at this boundary so every `d.status === ...` below is compiler-checked.
+      setDocuments((documentsData as Document[]) || []);
       setSignatureRequests(transformedRequests);
       setEditForm({
         full_name: profileData?.full_name || '',
@@ -453,25 +447,10 @@ const Dashboard = () => {
     }
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return 'bg-green-500';
-      case 'sent':
-        return 'bg-blue-500';
-      case 'draft':
-        return 'bg-gray-500';
-      default:
-        return 'bg-gray-500';
-    }
-  };
 
   const getSubscriptionProgress = () => {
     if (!profile) return 0;
-    const maxDocuments =
-      profile.subscription_status === 'free' ? 2 :
-      profile.subscription_status === 'monthly' ? 100 :
-      profile.subscription_status === 'bimonthly' ? 200 : 1500;
+    const maxDocuments = documentLimitFor(profile.subscription_status);
     return Math.min((documents.length / maxDocuments) * 100, 100);
   };
 
@@ -605,9 +584,7 @@ const Dashboard = () => {
                   <span className="text-sm font-medium text-foreground">Document Usage</span>
                   <span className="text-sm text-muted-foreground">
                     {documents.length} / {getSubscriptionProgress() === 0 ? 0 :
-                      profile?.subscription_status === 'free' ? 2 :
-                      profile?.subscription_status === 'monthly' ? 100 :
-                      profile?.subscription_status === 'bimonthly' ? 200 : 1500
+                      documentLimitFor(profile?.subscription_status)
                     }
                   </span>
                 </div>
@@ -691,7 +668,7 @@ const Dashboard = () => {
                             <CardTitle>{doc.title}</CardTitle>
                             <CardDescription>Last updated {new Date(doc.updated_at).toLocaleDateString()}</CardDescription>
                           </div>
-                          <Badge variant="outline" className={`${getStatusColor(doc.status)} text-white`}>
+                          <Badge variant="outline" className={`${documentStatusColor(doc.status)} text-white`}>
                             {doc.status}
                           </Badge>
                         </div>

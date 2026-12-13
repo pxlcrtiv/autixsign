@@ -15,6 +15,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label';
 
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { documentStatusVariant } from "@/lib/statusPresentation";
+import type { DocumentStatus } from "@/types";
 
 interface AdminStats {
   totalUsers: number;
@@ -49,6 +51,9 @@ interface DocumentCertificate {
 type AdminUserProfile = Database['public']['Tables']['profiles']['Row'];
 type AdminDocument = Database['public']['Tables']['documents']['Row'] & {
   certificate_type?: string;
+  // The schema CHECK constrains documents.status; the generated Row types
+  // it as plain string — narrow here so status comparisons are checked.
+  status: DocumentStatus;
 };
 
 interface AnalyticsChartPoint {
@@ -218,7 +223,7 @@ const AdminDashboard = () => {
       );
 
       setUsers(usersData || []);
-      setDocuments(documentsWithCertType);
+      setDocuments(documentsWithCertType as AdminDocument[]);
 
       // Calculate stats
       const activeSubscriptions = usersData?.filter(u => u.subscription_status !== 'free').length || 0;
@@ -612,11 +617,7 @@ const AdminDashboard = () => {
                         </div>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <Badge variant={
-                          doc.status === 'completed' ? 'default' :
-                          doc.status === 'signed' ? 'secondary' :
-                          doc.status === 'sent' ? 'outline' : 'secondary'
-                        }>
+                        <Badge variant={documentStatusVariant(doc.status)}>
                           {doc.status}
                         </Badge>
                         {doc.status === 'completed' && (
