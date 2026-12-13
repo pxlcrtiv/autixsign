@@ -56,14 +56,17 @@ export default function SigningPage() {
 
       setContext(data);
 
-      // Get document URL
+      // Get document URL through the token-validated preview function —
+      // the browser cannot create storage signed URLs itself (storage RLS),
+      // which is why anonymous signers used to see the fallback (ticket #42).
       if (data.document.file_path) {
-        const { data: urlData } = await supabase.storage
-          .from("documents")
-          .createSignedUrl(data.document.file_path, 3600);
+        const { data: preview, error: previewError } = await supabase.functions.invoke(
+          "get-signing-preview",
+          { body: { token } }
+        );
 
-        if (urlData) {
-          setDocumentUrl(urlData.signedUrl);
+        if (!previewError && preview?.url) {
+          setDocumentUrl(preview.url);
         }
       }
     } catch (error) {
