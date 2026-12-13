@@ -150,7 +150,7 @@ export default function SigningPage() {
           </CardHeader>
           {completedUrl && (
             <CardContent className="text-center">
-              <Button variant="outline" onClick={() => window.open(completedUrl, '_blank')}>
+              <Button variant="outline" onClick={() => window.open(completedUrl, '_blank', 'noopener')}>
                 Download completed document
               </Button>
             </CardContent>

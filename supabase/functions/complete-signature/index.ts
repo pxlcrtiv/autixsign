@@ -320,7 +320,16 @@ serve(async (req) => {
         );
 
         if (!assemblyResponse.ok) {
-          console.error('Completed PDF assembly failed:', await assemblyResponse.text());
+          const failureBody = await assemblyResponse.text();
+          console.error('Completed PDF assembly failed:', failureBody);
+          // The request is already completed and signing cannot be retried —
+          // make the loss visible instead of silent (review of issue #33).
+          await supabaseClient.from('audit_logs').insert({
+            signature_request_id: recipient.signature_request_id,
+            action: 'completed_pdf_assembly_failed',
+            user_id: recipient.user_id,
+            details: { error: failureBody.slice(0, 500) },
+          });
         } else {
           const assembly = await assemblyResponse.json();
           completedDocumentUrl = assembly?.completedDocumentUrl;

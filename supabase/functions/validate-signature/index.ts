@@ -58,7 +58,7 @@ const verifySignature = async (signatureId: string) => {
     // Get signature data
     const { data: signature, error: signatureError } = await supabaseAdmin
       .from('signatures')
-      .select('*, documents(file_path)')
+      .select('*, signature_requests!inner(documents(file_path))')
       .eq('id', signatureId)
       .single();
 
@@ -89,7 +89,11 @@ const verifySignature = async (signatureId: string) => {
     }
 
     // Generate expected hash
-    const documentHash = await generateDocumentHash(signature.documents.file_path);
+    const filePath = signature.signature_requests?.documents?.file_path;
+    if (!filePath) {
+      throw new Error('Document not found for this signature');
+    }
+    const documentHash = await generateDocumentHash(filePath);
     const expectedHash = await generateSignatureHash(
       signature.signature_data || '',
       documentHash,

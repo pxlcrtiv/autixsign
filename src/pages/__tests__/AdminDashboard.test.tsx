@@ -149,7 +149,7 @@ describe('AdminDashboard sections (ticket #25)', () => {
       await waitFor(() =>
         expect(controllerFixture.handleGenerateAuditTrail).toHaveBeenCalledWith('req-1')
       );
-      expect(openSpy).toHaveBeenCalledWith('', '_blank');
+      expect(openSpy).toHaveBeenCalledWith('', '_blank', 'noopener');
       await waitFor(() => expect(fakeWin.location.href).toBe('https://cdn.example/audit.pdf'));
     } finally {
       controllerFixture.selectedRequestId = previousRequest;
