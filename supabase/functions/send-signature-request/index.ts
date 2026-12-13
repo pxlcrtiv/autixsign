@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { checkRateLimit, sendRateLimitResponse, validateRequestSize } from "../_shared/rateLimiter.ts";
 import { addWatermarkToPdf } from "../_shared/watermark.ts";
+import { escapeHtml } from "../_shared/html.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 import { resolveUserByToken } from "../_shared/auth.ts";
 
@@ -191,11 +192,11 @@ export default async (req) => {
           subject: `${title} - Signature Request`,
           html: `
             <h1>You have a document to sign</h1>
-            <p>Hello ${recipient.name},</p>
-            <p>${user.email} has sent you a document titled "${title}" for signature.</p>
-            ${message ? `<p><strong>Message:</strong> ${message}</p>` : ''}
-            <p><a href="${signUrl}" style="background-color: #0ea5e9; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Review & Sign Document</a></p>
-            <p>Or copy this link: ${signUrl}</p>
+            <p>Hello ${escapeHtml(recipient.name ?? "there")},</p>
+            <p>${escapeHtml(user.email ?? "")} has sent you a document titled "${escapeHtml(title)}" for signature.</p>
+            ${message ? `<p><strong>Message:</strong> ${escapeHtml(message)}</p>` : ''}
+            <p><a href="${escapeHtml(signUrl)}" style="background-color: #0ea5e9; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Review & Sign Document</a></p>
+            <p>Or copy this link: ${escapeHtml(signUrl)}</p>
             ${expiresAt ? `<p><em>This request expires on ${new Date(expiresAt).toLocaleDateString()}</em></p>` : ''}
           `,
         });

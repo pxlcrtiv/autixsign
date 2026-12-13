@@ -48,7 +48,7 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 
 From the Nov 2026 review — details and fixes live in the issues, not re-listed here:
 
-- Completion emails and expiration reminders are implemented but never triggered (#21, #22)
+- Expiration reminders are implemented but never triggered (#22)
 
 Still open after the security-hardening chain:
 
