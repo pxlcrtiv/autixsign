@@ -20,8 +20,8 @@ INSERT INTO public.signature_requests (id, document_id, sender_id, title, messag
    'Expired Request', NULL, 'expired', now() - interval '1 day');
 
 -- A request whose sender watermarked at send time: recipients must read the
--- per-request copy (processed_file_path), not the shared original.
-INSERT INTO public.signature_requests (id, document_id, sender_id, title, message, status, expires_at, processed_file_path) VALUES
+-- per-request copy (watermarked_file_path), not the shared original.
+INSERT INTO public.signature_requests (id, document_id, sender_id, title, message, status, expires_at, watermarked_file_path) VALUES
   ('eeeeeeee-0000-0000-0000-000000000003',
    'dddddddd-0000-0000-0000-000000000001',
    '11111111-1111-1111-1111-111111111111',

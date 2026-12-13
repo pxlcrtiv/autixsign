@@ -5,13 +5,13 @@
 -- overwriting it in place would leak one request's watermark into every
 -- future send of the same document. Instead each watermark-enabled send
 -- stores its own processed copy and records it here; readers resolve
--- COALESCE(processed_file_path, documents.file_path), so requests without
+-- COALESCE(watermarked_file_path, documents.file_path), so requests without
 -- a watermark (and every existing row) keep reading the original untouched.
 
 ALTER TABLE public.signature_requests
-  ADD COLUMN IF NOT EXISTS processed_file_path TEXT;
+  ADD COLUMN IF NOT EXISTS watermarked_file_path TEXT;
 
-COMMENT ON COLUMN public.signature_requests.processed_file_path IS
+COMMENT ON COLUMN public.signature_requests.watermarked_file_path IS
   'Watermarked copy of the document for this specific signature request; the signing context serves COALESCE(this, documents.file_path).';
 
 -- Same contract as ADR-0002, with the per-request copy taking precedence.
@@ -33,7 +33,7 @@ AS $$
     ),
     'document', jsonb_build_object(
       'id', d.id, 'title', d.title,
-      'file_path', COALESCE(sr.processed_file_path, d.file_path)
+      'file_path', COALESCE(sr.watermarked_file_path, d.file_path)
     )
   )
   FROM public.signature_recipients r

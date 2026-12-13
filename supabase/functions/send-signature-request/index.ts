@@ -21,6 +21,49 @@ interface RecipientInput {
   role?: string;
 }
 
+// Download the shared document, watermark it, and store a copy scoped to
+// this signature request (ticket #20). Throws on any failure — the caller
+// decides how to surface it.
+async function storeWatermarkedCopy(opts: {
+  documentId: string;
+  requestId: string;
+  text: string;
+}): Promise<void> {
+  const { data: docRow, error: docErr } = await supabaseClient
+    .from("documents")
+    .select("file_path")
+    .eq("id", opts.documentId)
+    .single();
+  if (docErr || !docRow) throw new Error(docErr?.message ?? "Document not found");
+
+  const { data: pdfBlob, error: downloadErr } = await supabaseClient.storage
+    .from("documents")
+    .download(docRow.file_path);
+  if (downloadErr || !pdfBlob) {
+    throw new Error(downloadErr?.message ?? "Document download failed");
+  }
+
+  const watermarked = await addWatermarkToPdf(
+    new Uint8Array(await pdfBlob.arrayBuffer()),
+    opts.text
+  );
+
+  const copyPath = `watermarked/${opts.requestId}.pdf`;
+  const { error: uploadErr } = await supabaseClient.storage
+    .from("documents")
+    .upload(copyPath, watermarked, {
+      contentType: "application/pdf",
+      upsert: true,
+    });
+  if (uploadErr) throw new Error(uploadErr.message);
+
+  const { error: pathErr } = await supabaseClient
+    .from("signature_requests")
+    .update({ watermarked_file_path: copyPath })
+    .eq("id", opts.requestId);
+  if (pathErr) throw new Error(pathErr.message);
+}
+
 export default async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
@@ -179,51 +222,29 @@ export default async (req) => {
 
     // Ticket #20: a watermark-enabled send stores a PER-REQUEST watermarked
     // copy — the shared document's original stays intact for future sends,
-    // and the signing context serves COALESCE(processed_file_path, file_path)
+    // and the signing context serves COALESCE(watermarked_file_path, file_path)
     // so recipients see the watermark with no reader-side change.
     let watermarkApplied: boolean | undefined;
     if (watermark?.enabled) {
       try {
-        const { data: docRow, error: docErr } = await supabaseClient
-          .from("documents")
-          .select("file_path")
-          .eq("id", documentId)
-          .single();
-        if (docErr || !docRow) {
-          throw new Error(docErr?.message ?? "Document not found");
-        }
-
-        const { data: pdfBlob, error: downloadErr } = await supabaseClient.storage
-          .from("documents")
-          .download(docRow.file_path);
-        if (downloadErr || !pdfBlob) {
-          throw new Error(downloadErr?.message ?? "Document download failed");
-        }
-
-        const watermarked = await addWatermarkToPdf(
-          new Uint8Array(await pdfBlob.arrayBuffer()),
-          watermark.text ?? "Confidential"
-        );
-
-        const copyPath = `watermarked/${signatureRequest.id}.pdf`;
-        const { error: uploadErr } = await supabaseClient.storage
-          .from("documents")
-          .upload(copyPath, watermarked, {
-            contentType: "application/pdf",
-            upsert: true,
-          });
-        if (uploadErr) throw new Error(uploadErr.message);
-
-        const { error: pathErr } = await supabaseClient
-          .from("signature_requests")
-          .update({ processed_file_path: copyPath })
-          .eq("id", signatureRequest.id);
-        if (pathErr) throw new Error(pathErr.message);
-
+        await storeWatermarkedCopy({
+          documentId,
+          requestId: signatureRequest.id,
+          text: watermark.text?.trim() ? watermark.text : "Confidential - Draft",
+        });
         watermarkApplied = true;
       } catch (watermarkError) {
         watermarkApplied = false;
         console.error("Watermark processing failed:", watermarkError);
+        // The send already committed — record the failure where it can be
+        // seen (recipients would otherwise read the unwatermarked PDF with
+        // only a server log to show for it).
+        await supabaseClient.from("audit_logs").insert({
+          signature_request_id: signatureRequest.id,
+          user_id: user.id,
+          action: "watermark_failed",
+          details: { error: String(watermarkError) },
+        });
       }
     }
 
