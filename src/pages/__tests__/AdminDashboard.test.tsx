@@ -1,0 +1,130 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, it, expect, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+
+// Ticket #25: AdminDashboard is a thin orchestrator over useAdminData and the
+// src/components/admin/* tab sections — the smoke test mocks the controller
+// and checks each section renders on its own tab.
+
+const { controllerFixture } = vi.hoisted(() => ({
+  controllerFixture: {
+    user: { email: 'admin@example.com' },
+    stats: {
+      totalUsers: 0,
+      totalDocuments: 0,
+      activeSubscriptions: 0,
+      monthlyRevenue: 0,
+    },
+    loading: false,
+    loadingLogs: false,
+    users: [],
+    documents: [],
+    auditLogs: [],
+    requestIds: [],
+    analyticsData: null,
+    selectedCertificate: null,
+    selectedUser: null,
+    verifying: false,
+    certificateModalOpen: false,
+    isRoleChangeDialogOpen: false,
+    isSubChangeDialogOpen: false,
+    logFilter: 'all',
+    searchQuery: '',
+    dateRange: '7d',
+    selectedRequestId: '',
+    newRole: '',
+    newSubStatus: '',
+    setLogFilter: vi.fn(),
+    setSearchQuery: vi.fn(),
+    setDateRange: vi.fn(),
+    setSelectedRequestId: vi.fn(),
+    setSelectedUser: vi.fn(),
+    setNewRole: vi.fn(),
+    setIsRoleChangeDialogOpen: vi.fn(),
+    setNewSubStatus: vi.fn(),
+    setIsSubChangeDialogOpen: vi.fn(),
+    setCertificateModalOpen: vi.fn(),
+    handleSubscriptionChange: vi.fn(),
+    handleRoleChange: vi.fn(),
+    fetchAdminData: vi.fn(),
+    fetchAnalyticsData: vi.fn(),
+    fetchAuditLogs: vi.fn(),
+    resetFilters: vi.fn(),
+    handleViewCertificate: vi.fn(),
+    handleVerifyCertificate: vi.fn(),
+    formatDate: vi.fn(),
+    handleSignOut: vi.fn(),
+  },
+}));
+
+vi.mock('@/hooks/useAdminData', async () => {
+  const { useState } = await import('react');
+  return {
+    useAdminData: () => {
+      const [activeTab, setActiveTab] = useState('users');
+      return { ...controllerFixture, activeTab, setActiveTab };
+    },
+  };
+});
+
+vi.mock('@/hooks/useAuth', () => ({
+  useAuth: () => ({
+    user: null,
+    session: null,
+    loading: false,
+    signOut: vi.fn(),
+  }),
+}));
+
+vi.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+
+import AdminDashboard from '../AdminDashboard';
+
+const renderPage = () =>
+  render(
+    <MemoryRouter>
+      <AdminDashboard />
+    </MemoryRouter>
+  );
+
+describe('AdminDashboard sections (ticket #25)', () => {
+  it('renders the default users section', () => {
+    renderPage();
+
+    expect(screen.getByText('User Management')).toBeInTheDocument();
+    expect(screen.getByText('No users found')).toBeInTheDocument();
+    expect(screen.queryByText('Document Management')).not.toBeInTheDocument();
+  });
+
+  it('switches to the documents section from the tab nav', async () => {
+    renderPage();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Documents' }));
+
+    expect(await screen.findByText('Document Management')).toBeInTheDocument();
+    expect(screen.getByText('No documents found')).toBeInTheDocument();
+    expect(screen.queryByText('User Management')).not.toBeInTheDocument();
+  });
+
+  it('switches to the analytics section from the tab nav', async () => {
+    renderPage();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Analytics' }));
+
+    expect(await screen.findByText('Analytics & Reports')).toBeInTheDocument();
+    expect(screen.queryByText('User Management')).not.toBeInTheDocument();
+  });
+
+  it('renders the audit trail section (crashed before ticket #25: empty SelectItem value)', async () => {
+    renderPage();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Audit Trail' }));
+
+    expect(await screen.findByText('Audit Trail Viewer')).toBeInTheDocument();
+    expect(screen.getByText('All requests')).toBeInTheDocument();
+    expect(screen.queryByText('User Management')).not.toBeInTheDocument();
+  });
+});
