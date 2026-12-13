@@ -5,6 +5,8 @@
 // The Resend transport is injected by the caller — this module has no
 // runtime dependencies of its own.
 
+import { escapeHtml } from './html.ts';
+
 export interface CompletionParty {
   name?: string | null;
   email: string;
@@ -33,16 +35,33 @@ export interface EmailTransport {
   };
 }
 
-const FROM = 'AutoSign <onboarding@resend.dev>';
+// From-address follows the repo's stronger convention (EMAIL_ENV), with a
+// safe default — one of several competing copies; unifying every function's
+// templates is tracked separately.
+function defaultFrom(): string {
+  const g = globalThis as {
+    Deno?: { env: { get(k: string): string | undefined } };
+    process?: { env: Record<string, string | undefined> };
+  };
+  return (
+    g.Deno?.env.get('EMAIL_FROM') ??
+    g.process?.env.EMAIL_FROM ??
+    'AutoSign <onboarding@resend.dev>'
+  );
+}
 
-const html = (title: string, greeting: string): string => `
+const html = (title: string, greeting: string): string => {
+  const safeTitle = escapeHtml(title);
+  const safeGreeting = escapeHtml(greeting);
+  return `
   <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
     <h1 style="color: #0ea5e9;">Document fully signed</h1>
-    <p>Hello ${greeting},</p>
-    <p>The document <strong>${title}</strong> has been signed by all parties and is now complete.</p>
+    <p>Hello ${safeGreeting},</p>
+    <p>The document <strong>${safeTitle}</strong> has been signed by all parties and is now complete.</p>
     <p>You can view the completed document and its audit trail from your dashboard.</p>
     <p style="color: #6b7280; font-size: 14px;">— AutoSign</p>
   </div>`;
+};
 
 /** One notification per recipient; the sender gets their own copy. */
 export function buildCompletionEmails(
@@ -75,6 +94,7 @@ export function buildCompletionEmails(
 export async function sendCompletionEmails(opts: {
   emails: CompletionEmail[];
   transport: EmailTransport;
+  from?: string;
 }): Promise<{ sent: number; failed: number }> {
   const { transport } = opts;
 
@@ -84,7 +104,7 @@ export async function sendCompletionEmails(opts: {
   for (const email of opts.emails) {
     try {
       const { error } = await transport.emails.send({
-        from: FROM,
+        from: opts.from ?? defaultFrom(),
         to: email.to,
         subject: email.subject,
         html: email.html,

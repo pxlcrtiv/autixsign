@@ -32,6 +32,19 @@ describe('buildCompletionEmails', () => {
     }
   });
 
+  it('escapes markup in titles and names (inbox injection)', () => {
+    const emails = buildCompletionEmails({
+      ...base,
+      title: '<script>alert(1)</script>NDA',
+      parties: [{ name: '<img src=x onerror=alert(1)>', email: 'evil@example.com' }],
+    });
+    for (const email of emails) {
+      expect(email.html).not.toContain('<script>');
+      expect(email.html).not.toContain('<img');
+      expect(email.html).toContain('&lt;script&gt;');
+    }
+  });
+
   it('drops the sender when no email could be resolved', () => {
     const emails = buildCompletionEmails({ ...base, senderEmail: '' });
     const recipients = emails.flatMap((e) => e.to);

@@ -305,11 +305,18 @@ serve(async (req) => {
       // included — learns the document is complete. Failures are counted
       // and logged; they never break the signing response.
       try {
-        const { data: senderProfile } = await supabaseClient
+        const { data: senderProfile, error: senderProfileError } = await supabaseClient
           .from("profiles")
           .select("email")
           .eq("user_id", signatureRequest.sender_id)
           .single();
+        if (senderProfileError || !senderProfile?.email) {
+          // Never drop the requester silently — log why they are skipped.
+          console.warn(
+            "Completion notifications: sender email unresolved, requester skipped:",
+            senderProfileError?.message ?? "no profile email"
+          );
+        }
 
         const emails = buildCompletionEmails({
           title: signatureRequest.title || "Document",
@@ -320,9 +327,15 @@ serve(async (req) => {
           })),
         });
 
+        const apiKey = Deno.env.get("RESEND_API_KEY");
+        if (!apiKey) {
+          console.error(
+            "Completion notifications: RESEND_API_KEY is not set — every send will fail"
+          );
+        }
         const outcome = await sendCompletionEmails({
           emails,
-          transport: new Resend(Deno.env.get("RESEND_API_KEY")),
+          transport: new Resend(apiKey),
         });
         console.log("Completion notifications:", outcome);
       } catch (notifyError) {
