@@ -99,6 +99,18 @@ describe('Validation Module', () => {
       expect(() => passwordSchema.parse('Short1!')).toThrow();
     });
 
+    it('should require a special character (ADR 0001)', () => {
+      expect(() => passwordSchema.parse('Str0ngPass')).toThrow();
+      expect(() => passwordSchema.parse('Str0ngP@ss')).not.toThrow();
+    });
+
+    it('rejects non-allowlisted special characters (ADR 0001: gate matches meter)', () => {
+      // `§` is non-alphanumeric but NOT in PASSWORD_POLICY.specialChars —
+      // the old regex accepted it while the strength meter rejected it.
+      expect(() => passwordSchema.parse('Str0ngP\u00a7ss')).toThrow();
+      expect(() => passwordSchema.parse('Str0ngP@ss')).not.toThrow();
+    });
+
     it('should enforce maximum length', () => {
       const longPassword = 'A' + 'a'.repeat(126) + '1!';
       expect(() => passwordSchema.parse(longPassword)).toThrow();
@@ -231,8 +243,11 @@ describe('Validation Module', () => {
 
       const sanitized = sanitizeFormData(data);
       expect(sanitized.name).not.toContain('<script>');
-      expect(sanitized.name).toBe('alert("xss")John');
-      expect(sanitized.email).toBe('  TEST@EXAMPLE.COM  ');
+      // Script block is removed entirely (incl. its inert text) — no payload leaks.
+      expect(sanitized.name).toBe('John');
+      expect(sanitized.name).not.toContain('alert');
+      // Form sanitization trims surrounding whitespace.
+      expect(sanitized.email).toBe('TEST@EXAMPLE.COM');
     });
 
     it('should sanitize arrays of strings', () => {
@@ -255,7 +270,7 @@ describe('Validation Module', () => {
 
       const sanitized = sanitizeFormData(data);
       expect(sanitized.user.name).toBe('John');
-      expect(sanitized.user.email).toBe('  TEST@EXAMPLE.COM  ');
+      expect(sanitized.user.email).toBe('TEST@EXAMPLE.COM');
     });
   });
 

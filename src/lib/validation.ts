@@ -1,16 +1,92 @@
 // Form validation and sanitization utilities
-import DOMPurify from 'dompurify';
 import { z } from 'zod';
+import { PASSWORD_POLICY } from './policy';
 
-// Sanitization functions
+/**
+ * Deterministic, dependency-free HTML sanitizer.
+ *
+ * DOMPurify is a no-op outside a browser/jsdom (it returns undefined in Node /
+ * Edge Functions), which left server-side sanitization completely broken. This
+ * allow-list transformer runs identically in every environment and is the
+ * single source of truth for the security-critical stripping.
+ */
 
-// Strip HTML tags while keeping their inner text, then guarantee no angle
-// brackets survive — the result can never be parsed as markup.
-const stripMarkup = (input: string): string =>
-  input.replace(/<\/?[a-zA-Z][^>]*>/g, '').replace(/[<>]/g, '');
+// Tags that are stripped entirely (including their content is NOT removed, only
+// the tags — but these are dangerous so we drop the whole element + contents).
+const DANGEROUS_TAGS = new Set([
+  'script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form',
+]);
 
-export const sanitizeInput = (input: string): string =>
-  stripMarkup(input).trim();
+// Attributes that can carry executable/scripting payloads.
+const DANGEROUS_ATTRS = /^(on\w+|href|src|style|data-|xlink:href)$/i;
+
+const ALLOWED_TAGS = new Set([
+  'p', 'br', 'strong', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'b', 'i', 'u', 'blockquote', 'a', 'code', 'pre', 'hr', 'table',
+  'thead', 'tbody', 'tr', 'th', 'td', 'small', 'sub', 'sup', 'mark',
+]);
+
+const SAFE_URL_PROTOCOLS = /^(https?:|mailto:|tel:|#|\/)/i;
+
+// Strip dangerous tags entirely (tag + inner content kept only for text-bearing
+// tags is not safe; we remove script/style/iframe content too).
+function stripDangerousTags(html: string): string {
+  let out = html;
+  for (const tag of DANGEROUS_TAGS) {
+    // opening + optional attributes, then content, then closing tag
+    const re = new RegExp(`<${tag}[^>]*>[\\s\\S]*?</${tag}>`, 'gi');
+    out = out.replace(re, '');
+    // self-closing / unclosed variants
+    out = out.replace(new RegExp(`<${tag}[^>]*/?>`, 'gi'), '');
+  }
+  return out;
+}
+
+function sanitizeHtmlAttributes(html: string): string {
+  // Remove every attribute except safe ones on allowed tags, and neutralize
+  // javascript:/data: URLs on href/src.
+  return html.replace(
+    /<(\/?)([a-zA-Z0-9]+)((?:\s+|\/)[^<>]*?)?\/?>/g,
+    (_match, slash, tag, attrsRaw) => {
+      const tagName = tag.toLowerCase();
+      if (!ALLOWED_TAGS.has(tagName)) {
+        // Drop disallowed tags but keep their text content.
+        return '';
+      }
+      if (!attrsRaw || !attrsRaw.trim()) {
+        return `<${slash}${tagName}>`;
+      }
+      const kept: string[] = [];
+      const attrRe = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>"']+))/g;
+      let am: RegExpExecArray | null;
+      while ((am = attrRe.exec(attrsRaw)) !== null) {
+        const name = (am[1] ?? '').toLowerCase();
+        const value = am[3] ?? am[4] ?? am[5] ?? '';
+        if (DANGEROUS_ATTRS.test(name)) {
+          // Only allow safe protocols for href/src; strip everything else.
+          const isUrlAttr = name === 'href' || name === 'src';
+          if (isUrlAttr && !SAFE_URL_PROTOCOLS.test(value.trim())) {
+            continue;
+          }
+          if (name === 'style') continue; // style can carry expressions
+          if (name.startsWith('on')) continue; // any event handler
+          if (name.startsWith('data-')) continue;
+        }
+        kept.push(`${name}="${value.replace(/"/g, '&quot;')}"`);
+      }
+      return `<${slash}${tagName}${kept.length ? ' ' + kept.join(' ') : ''}>`;
+    }
+  );
+}
+
+export const sanitizeInput = (input: string): string => {
+  if (typeof input !== 'string') return '';
+  // Strip all tags (input fields are plain text), then trim.
+  return stripDangerousTags(input)
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>]/g, '') // defang any stragglers
+    .trim();
+};
 
 export const sanitizeEmail = (email: string): string => {
   // Basic email sanitization
@@ -22,11 +98,11 @@ export const sanitizeEmail = (email: string): string => {
 
 export const sanitizeUrl = (url: string): string => {
   // Ensure URL has a proper protocol
-  const sanitized = url.trim();
-  if (!sanitized.match(/^https?:\/\//)) {
+  const sanitized = (url ?? '').trim();
+  if (!/^https?:\/\//.test(sanitized)) {
     return '';
   }
-  return DOMPurify.sanitize(sanitized);
+  return sanitized;
 };
 
 export const sanitizePhoneNumber = (phone: string): string => {
@@ -41,12 +117,30 @@ export const emailSchema = z
   .email({ message: 'Invalid email format' })
   .transform(sanitizeEmail);
 
+// ADR-0001: the gate and the strength meter derive from one PASSWORD_POLICY.
+// The old `/[^A-Za-z0-9]/` accepted ANY non-alphanumeric (e.g. `§`) that the
+// meter's allowlist rejects — both now use the same character set.
+const escapeCharClass = (s: string): string => s.replace(/[\\^\-\]]/g, '\\$&');
+
+const passwordComplexityRules: string[] = [];
+if (PASSWORD_POLICY.requireLowercase) passwordComplexityRules.push('(?=.*[a-z])');
+if (PASSWORD_POLICY.requireUppercase) passwordComplexityRules.push('(?=.*[A-Z])');
+if (PASSWORD_POLICY.requireNumber) passwordComplexityRules.push('(?=.*\\d)');
+if (PASSWORD_POLICY.requireSpecial) {
+  passwordComplexityRules.push(`(?=.*[${escapeCharClass(PASSWORD_POLICY.specialChars)}])`);
+}
+
 export const passwordSchema = z
   .string()
-  .min(8, { message: 'Password must be at least 8 characters' })
-  .max(128, { message: 'Password must be less than 128 characters' })
-  .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, {
-    message: 'Password must contain at least one uppercase letter, one lowercase letter, and one number'
+  .min(PASSWORD_POLICY.minLength, {
+    message: `Password must be at least ${PASSWORD_POLICY.minLength} characters`,
+  })
+  .max(PASSWORD_POLICY.maxLength, {
+    message: `Password must be less than ${PASSWORD_POLICY.maxLength} characters`,
+  })
+  .regex(new RegExp(passwordComplexityRules.join('')), {
+    message:
+      'Password must contain at least one uppercase letter, one lowercase letter, one number, and one special character',
   });
 
 export const nameSchema = z
@@ -114,11 +208,10 @@ export const sanitizeFormData = <T extends object>(data: T): T => {
 
   for (const [key, value] of Object.entries(data)) {
     if (typeof value === 'string') {
-      // Plain strings keep surrounding whitespace (markup removal only).
-      sanitized[key] = stripMarkup(value);
+      sanitized[key] = sanitizeInput(value);
     } else if (Array.isArray(value)) {
       sanitized[key] = value.map(item =>
-        typeof item === 'string' ? stripMarkup(item).trim() : item
+        typeof item === 'string' ? sanitizeInput(item) : item
       );
     } else if (typeof value === 'object' && value !== null) {
       sanitized[key] = sanitizeFormData(value);
@@ -161,12 +254,12 @@ export const useFormValidation = <T extends object>(
   };
 };
 
-// Sanitize HTML content for display
+// Sanitize HTML content for display — allow-list of tags/attrs, dangerous
+// tags and event handlers removed, javascript:/data: URLs neutralized.
 export const sanitizeHtml = (html: string): string => {
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ['p', 'br', 'strong', 'em', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
-    ALLOWED_ATTR: []
-  });
+  if (typeof html !== 'string') return '';
+  const stripped = stripDangerousTags(html);
+  return sanitizeHtmlAttributes(stripped);
 };
 
 // XSS protection for content

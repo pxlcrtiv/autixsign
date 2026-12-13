@@ -178,14 +178,22 @@ class MonitoringService {
 
 export const monitoringService = MonitoringService.getInstance();
 
-// Auto-track common events
-if (typeof window !== 'undefined') {
+// Auto-track common events.
+// Guarded so listeners are registered at most once per realm — without this,
+// every HMR re-import (or duplicate module instance) would stack duplicate
+// 'error'/'unhandledrejection' listeners and double-fire error metrics.
+let globalListenersRegistered = false;
+
+export function registerMonitoringListeners(): void {
+  if (typeof window === 'undefined' || globalListenersRegistered) return;
+  globalListenersRegistered = true;
+
   // Page-load timestamp stored on window for the visibility handler below
   const pageLoadWindow = window as Window & { _pageLoadTime?: number };
 
   // Track page views
   monitoringService.trackPageView(window.location.pathname);
-  
+
   // Track unhandled errors
   window.addEventListener('error', (event) => {
     monitoringService.trackError(event.error, {
@@ -226,6 +234,10 @@ if (typeof window !== 'undefined') {
 
   // Initialize page load time tracking
   pageLoadWindow._pageLoadTime = Date.now();
+}
+
+if (typeof window !== 'undefined') {
+  registerMonitoringListeners();
 }
 
 // Export convenient tracking functions
