@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { Resend } from 'resend';
 import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
-import { shouldRemind } from "../_shared/reminderPolicy.ts";
+import { shouldRemind, REMINDER_WINDOW_DAYS } from "../_shared/reminderPolicy.ts";
 
 // Framework convention: Deno serve + Deno.env (ADR-0003). This function has
 // no caller authentication — the scheduled route is guarded by CRON_SECRET.
@@ -110,7 +110,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
     const { data: sender, error: senderError } = await supabase
       .from('profiles')
       .select('full_name, email')
-      .eq('id', signatureRequest.sender_id)
+      .eq('user_id', signatureRequest.sender_id)
       .single();
 
     if (senderError || !sender) {
@@ -219,6 +219,13 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
   try {
     // Verify this is called from a trusted source (e.g., Supabase Edge Functions cron)
     const authHeader = req.headers.get('Authorization');
+    if (!Deno.env.get('CRON_SECRET')) {
+      // Configured-but-empty is indistinguishable from a forgotten secret;
+      // say so loudly instead of failing auth every night with no trace.
+      console.error(
+        'send-reminder/scheduled: CRON_SECRET is not set — cron invocations will be rejected'
+      );
+    }
     if (authHeader !== `Bearer ${Deno.env.get('CRON_SECRET')}`) {
       return jsonResponse({ error: 'Unauthorized' }, 401);
     }
@@ -229,8 +236,8 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
     // - Have recipients who haven't signed
     // - Last reminder was more than X days ago or never sent
     const now = new Date();
-    const sevenDaysFromNow = new Date(now);
-    sevenDaysFromNow.setDate(sevenDaysFromNow.getDate() + 7);
+    const windowEnd = new Date(now);
+    windowEnd.setDate(windowEnd.getDate() + REMINDER_WINDOW_DAYS);
 
     // Candidates inside the 7-day expiry window. The reminderPolicy
     // predicate makes the precise decision (expiry sanity + the 48h spam
@@ -241,7 +248,7 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
       .select('id, title, sender_id, expires_at, completed_at, last_reminder_sent')
       .is('completed_at', null)
       .gte('expires_at', now.toISOString())
-      .lte('expires_at', sevenDaysFromNow.toISOString());
+      .lte('expires_at', windowEnd.toISOString());
 
     if (requestsError) {
       console.error('Failed to fetch reminder candidates:', requestsError);
@@ -258,6 +265,7 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
     let totalRemindersSent = 0;
     
     for (const request of signatureRequests) {
+      let requestReminders = 0;
       // Get pending recipients for this request
       const { data: recipients, error: recipientsError } = await supabase
         .from('signature_recipients')
@@ -273,7 +281,7 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
       const { data: sender, error: senderError } = await supabase
         .from('profiles')
         .select('full_name, email')
-        .eq('id', request.sender_id)
+        .eq('user_id', request.sender_id)
         .single();
 
       if (senderError || !sender) {
@@ -294,8 +302,8 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
             });
           }
 
-          // Send email
-          await resend.emails.send({
+          // Send email — Resend reports failures via `error`, not throws
+          const { error: sendError } = await resend.emails.send({
             from: `AutoSign <${Deno.env.get('EMAIL_FROM')}>`,
             to: recipient.email,
             subject: `Reminder: Please sign "${request.title}"`,
@@ -307,8 +315,12 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
               expiryDate: formattedExpiryDate
             })
           });
+          if (sendError) {
+            throw new Error(sendError.message);
+          }
 
           totalRemindersSent++;
+          requestReminders++;
 
         } catch (emailError) {
           console.error(`Failed to send scheduled reminder to ${recipient.email}:`, emailError);
@@ -320,6 +332,16 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
         .from('signature_requests')
         .update({ last_reminder_sent: now.toISOString() })
         .eq('id', request.id);
+
+      // Per-document run history (AC4): pg_cron records the job, this
+      // records what it actually did.
+      if (requestReminders > 0) {
+        await supabase.from('audit_logs').insert({
+          signature_request_id: request.id,
+          action: 'reminder_sent',
+          details: { reminders: requestReminders, scheduled: true },
+        });
+      }
     }
 
     return jsonResponse({
@@ -348,7 +370,7 @@ serve(async (req) => {
   if (req.method === 'POST' && pathname === '/') {
     return handleManualReminders(req);
   }
-  if (req.method === 'GET' && pathname === '/scheduled') {
+  if ((req.method === 'GET' || req.method === 'POST') && pathname === '/scheduled') {
     return handleScheduledReminders(req);
   }
   return jsonResponse({ error: 'Not found' }, 404);

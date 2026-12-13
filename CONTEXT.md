@@ -43,12 +43,12 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 - **ADR-0002** — signing recipients are reached only through token-validated RPCs (`get_signing_context` / `decline_signing`); anonymous clients never touch the table directly.
 - **ADR-0003** — edge functions run on Deno std `serve` with one auth preamble (`_shared/auth.ts`); `Deno.env` everywhere; service-role key is the default for caller authentication.
 - **ADR-0004** — watermarking writes per-request copies (`signature_requests.watermarked_file_path`); shared documents are never overwritten.
+- **ADR-0005** — expiration reminders run on a daily pg_cron job that reads `CRON_SECRET` from Vault (seeded once, never committed); `reminderPolicy.shouldRemind` owns the nudge rules.
 
 ## Known gaps (maintained here)
 
 From the Nov 2026 review — details and fixes live in the issues, not re-listed here:
 
-- Expiration reminders are implemented but never triggered (#22)
 
 Still open after the security-hardening chain:
 

@@ -17,13 +17,18 @@
 ALTER TABLE public.signature_requests
   ADD COLUMN IF NOT EXISTS last_reminder_sent TIMESTAMP WITH TIME ZONE;
 
--- pg_cron/pg_net ship with hosted Supabase; on a vanilla harness database
--- they are unavailable and the schedule is skipped (see the guarded DOs).
+-- pg_cron/pg_net ship with hosted Supabase. On a vanilla harness database
+-- they are not even available as extensions, so skip by catalog lookup —
+-- deliberately NOT by swallowing exceptions, so real failures (privileges,
+-- typos) still surface instead of masquerading as "unavailable".
 DO $$ BEGIN
-  CREATE EXTENSION IF NOT EXISTS pg_cron;
-  CREATE EXTENSION IF NOT EXISTS pg_net;
-EXCEPTION WHEN OTHERS THEN
-  RAISE NOTICE 'pg_cron/pg_net unavailable — reminder schedule skipped';
+  IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_cron')
+     AND EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_net') THEN
+    CREATE EXTENSION IF NOT EXISTS pg_cron;
+    CREATE EXTENSION IF NOT EXISTS pg_net;
+  ELSE
+    RAISE NOTICE 'pg_cron/pg_net not available — reminder schedule skipped';
+  END IF;
 END $$;
 
 DO $$ BEGIN
