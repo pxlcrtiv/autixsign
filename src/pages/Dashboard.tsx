@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import Dock, { getDockItemIcon } from '../components/Dock';
 import { documentLimitFor } from "@/lib/planLimits";
 import { documentStatusColor } from "@/lib/statusPresentation";
+import type { Document } from "@/types";
 
 type DashboardTab = 'documents' | 'requests' | 'activity' | 'settings';
 
@@ -28,18 +29,6 @@ interface UserProfile {
   subscription_status: string | null;
   subscription_expires_at: string | null;
   created_at: string;
-}
-
-interface Document {
-  id: string;
-  title: string;
-  file_path: string;
-  file_name: string;
-  file_size: number;
-  created_at: string;
-  updated_at: string;
-  status: string;
-  user_id: string;
 }
 
 const Dashboard = () => {
@@ -174,7 +163,10 @@ const Dashboard = () => {
       }));
 
       setProfile(profileData);
-      setDocuments(documentsData || []);
+      // documents.status is CHECK-constrained to DocumentStatus in the
+      // schema; the generated types carry it as plain string — narrow once
+      // at this boundary so every `d.status === ...` below is compiler-checked.
+      setDocuments((documentsData as Document[]) || []);
       setSignatureRequests(transformedRequests);
       setEditForm({
         full_name: profileData?.full_name || '',

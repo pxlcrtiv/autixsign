@@ -9,6 +9,8 @@ describe('documentLimitFor', () => {
     expect(documentLimitFor('free')).toBe(2);
     expect(documentLimitFor('monthly')).toBe(100);
     expect(documentLimitFor('bimonthly')).toBe(200);
+    // annual used to fall through accidentally; now explicit, same value
+    expect(documentLimitFor('annual')).toBe(1500);
   });
 
   it('falls back to the default for unknown or missing plans (preserves legacy behaviour)', () => {

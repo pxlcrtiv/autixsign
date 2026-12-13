@@ -123,7 +123,7 @@ const Upload = () => {
     const maxUploads = documentLimitFor(userPlan);
 
     if (userDocCount + files.length > maxUploads) {
-      setError(`Upload limit exceeded. Free plan allows ${maxUploads} documents. You have ${userDocCount} documents and are trying to upload ${files.length} more.`);
+      setError(`Upload limit exceeded. Your plan allows ${maxUploads} documents. You have ${userDocCount} documents and are trying to upload ${files.length} more.`);
       return;
     }
 

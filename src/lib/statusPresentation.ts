@@ -19,6 +19,20 @@ export function documentStatusColor(status: string): string {
 
 export type BadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
 
+/** Document status → Badge variant (admin dashboard badges). */
+export function documentStatusVariant(status: string): BadgeVariant {
+  switch (status) {
+    case 'completed':
+      return 'default';
+    case 'signed':
+      return 'secondary';
+    case 'sent':
+      return 'outline';
+    default:
+      return 'secondary';
+  }
+}
+
 /** Payment / subscription status → shadcn Badge variant. */
 export function statusBadgeVariant(status: string): BadgeVariant {
   switch (status) {
