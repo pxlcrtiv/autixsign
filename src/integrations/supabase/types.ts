@@ -399,6 +399,147 @@ export type Database = {
         }
         Relationships: []
       }
+      // ticket #39: the three tables below were missing from the generated
+      // output (schema defines them in migrations) — hand-added so the
+      // re-typed wrapper could be deleted; the next `supabase gen types`
+      // run produces them too.
+      certificates: {
+        Row: {
+          certificate_data: Json
+          document_id: string | null
+          expires_at: string
+          generated_at: string
+          hash_value: string
+          id: string
+          signature_id: string | null
+          status: string
+          type: string
+        }
+        Insert: {
+          certificate_data: Json
+          document_id?: string | null
+          expires_at: string
+          generated_at?: string
+          hash_value: string
+          id?: string
+          signature_id?: string | null
+          status?: string
+          type?: string
+        }
+        Update: {
+          certificate_data?: Json
+          document_id?: string | null
+          expires_at?: string
+          generated_at?: string
+          hash_value?: string
+          id?: string
+          signature_id?: string | null
+          status?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "certificates_document_id_fkey"
+            columns: ["document_id"]
+            isOneToOne: false
+            referencedRelation: "documents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "certificates_signature_id_fkey"
+            columns: ["signature_id"]
+            isOneToOne: false
+            referencedRelation: "signatures"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      payment_transactions: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          id: string
+          payment_method: string | null
+          status: "pending" | "completed" | "failed" | "refunded"
+          stripe_payment_intent_id: string | null
+          subscription_plan_id: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency?: string
+          id?: string
+          payment_method?: string | null
+          status: "pending" | "completed" | "failed" | "refunded"
+          stripe_payment_intent_id?: string | null
+          subscription_plan_id?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          id?: string
+          payment_method?: string | null
+          status?: "pending" | "completed" | "failed" | "refunded"
+          stripe_payment_intent_id?: string | null
+          subscription_plan_id?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_transactions_subscription_plan_id_fkey"
+            columns: ["subscription_plan_id"]
+            isOneToOne: false
+            referencedRelation: "subscription_plans"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscription_plans: {
+        Row: {
+          billing_period: "monthly" | "annual"
+          created_at: string
+          description: string | null
+          document_limit: number
+          features: string[]
+          id: string
+          name: string
+          price: number
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          billing_period: "monthly" | "annual"
+          created_at?: string
+          description?: string | null
+          document_limit: number
+          features?: string[] | null
+          id?: string
+          name: string
+          price: number
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          billing_period?: "monthly" | "annual"
+          created_at?: string
+          description?: string | null
+          document_limit?: number
+          features?: string[] | null
+          id?: string
+          name?: string
+          price?: number
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
