@@ -3,6 +3,8 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/errorHandler';
+import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
+import { downloadUrl } from '@/lib/download';
 import {
   fetchDocumentCertificate,
   fetchCertificateTypesForDocuments,
@@ -394,6 +396,41 @@ export const useAdminData = () => {
 
   // Ticket #41: generate (or regenerate) the audit-trail PDF for a request
   // and hand back its URL for the tab to open.
+  // Issue #46 item 4: admin-triggered re-assembly. process-pdf is
+  // idempotent — it assembles when completed_document_path is missing and
+  // returns the stored URL when present, so the action doubles as "fetch".
+  const handleRebuildCompletedDocument = async (doc: AdminDocument) => {
+    try {
+      const { data, error } = await supabase.functions.invoke('completed-document', {
+        body: { documentId: doc.id, action: 'rebuild' },
+      });
+      const outcome = await interpretCompletedDocumentResponse(data, error);
+      if (outcome.kind === 'download') {
+        downloadUrl(outcome.url, `${doc.title}-signed.pdf`);
+        toast({
+          title: 'Completed document rebuilt',
+          description: `The signed PDF for ${doc.title} is ready and downloaded.`,
+        });
+        return;
+      }
+      if (outcome.kind === 'not-ready') {
+        toast({
+          title: 'Nothing to rebuild',
+          description: 'This document has no completed request to assemble.',
+        });
+        return;
+      }
+      throw new Error(outcome.message);
+    } catch (rebuildError) {
+      console.error('Error rebuilding completed document:', rebuildError);
+      toast({
+        title: 'Rebuild failed',
+        description: getErrorMessage(rebuildError),
+        variant: 'destructive',
+      });
+    }
+  };
+
   const handleGenerateAuditTrail = async (requestId: string): Promise<string | null> => {
     try {
       const { data, error } = await supabase.functions.invoke('generate-audit-trail', {
@@ -460,6 +497,7 @@ export const useAdminData = () => {
     handleGenerateAuditTrail,
     handleViewCertificate,
     handleVerifyCertificate,
+    handleRebuildCompletedDocument,
     formatDate,
     handleSignOut,
   };

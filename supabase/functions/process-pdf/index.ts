@@ -168,10 +168,20 @@ serve(async (req: Request) => {
       );
     }
     
-    // 3. Rate limiting (5 requests per minute per IP)
+    // 3. Rate limiting (5 requests per minute per IP). Edge-to-edge callers
+    // (complete-signature's assembly, completed-document rebuilds) send no
+    // client IP and are already authenticated by FUNCTION_SECRET — they get
+    // their own bucket instead of starving the shared 'unknown' 5/min that
+    // every production completion used to queue behind (spec review of
+    // #46 item 4: rebuilds could 429 behind real traffic).
     const ip = await getClientIP(req);
-    const rateLimitResult = await checkRateLimit(ip, 5, 60);
-    
+    const isEdgeInternal = ip === 'unknown';
+    const rateLimitResult = await checkRateLimit(
+      isEdgeInternal ? 'edge-internal' : ip,
+      isEdgeInternal ? 60 : 5,
+      60
+    );
+
     if (!rateLimitResult.allowed) {
       return sendRateLimitResponse(rateLimitResult);
     }
