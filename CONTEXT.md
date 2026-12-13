@@ -39,21 +39,23 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 
 ## Feature status (reconciled against the code, Dec 2026)
 
-**Works today** — covered by this repo's tests/CI:
+**Works today**:
 
 - Upload → send → sign via token link → complete, including per-request watermarks (#20), completion emails to every party (#21), audit logs, certificates, templates
 - Expiration reminders: nudge policy unit-tested and scheduled daily via pg_cron (#22 — needs the one-time Vault seed documented in its migration)
 - RLS hardening + token-validated signing RPCs (#17), shared edge-function CORS (#18) and one framework/auth preamble (#19)
 - Paystack billing and subscriptions; admin dashboards (users, documents, analytics, audit trail); user dashboard with filters, certificates, preview
-- 171 unit tests + the RLS harness run in CI on every PR
+- 171 unit tests + the RLS harness run in CI on every PR to `main`
+
+Coverage note: the pure-logic core and the security policies are what the tests and harness cover; UI flows (billing, dashboards, the signing journey itself) are review-verified, not e2e-tested — see the deferred e2e entry below.
 
 **Deferred — deliberately not wired, tracked with reasons:**
 
 - Completion PDF assembly — `process-pdf` has zero callers (#33)
 - Agreement-intelligence library has no UI (#37)
-- Audit-trail PDF and `get-latest-signing-token` have zero callers (#41)
+- Audit-trail PDF and `get-latest-signing-token` were never wired to any caller — kept until someone owns the UI decision (#41)
 - Anonymous signer document preview falls back to "not available" (#42)
-- Post-split refactors: fat controllers, hook tests, shared CertificateModal (#39)
+- Post-split refactors: oversized controller hooks, missing hook tests, duplicated CertificateModal (#39)
 - Playwright e2e specs exist but are not runnable (no config/dependency, needs live credentials)
 
 ## Decisions
@@ -64,13 +66,6 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 - **ADR-0004** — watermarking writes per-request copies (`signature_requests.watermarked_file_path`); shared documents are never overwritten.
 - **ADR-0005** — expiration reminders run on a daily pg_cron job that reads `CRON_SECRET` from Vault (seeded once, never committed); `reminderPolicy.shouldRemind` owns the nudge rules.
 
-## Known gaps (maintained here)
+## Known gaps
 
-From the Nov 2026 review — details and fixes live in the issues, not re-listed here:
-
-
-Still open after the security-hardening chain:
-
-- `get_signing_context` document preview: anon signers can't create storage signed URLs, so the preview falls back to "not available".
-
-Keep this section honest: update it when issues close; delete entries rather than letting them rot.
+Single list, no duplication: **Feature status → Deferred** above is the authoritative list of open gaps (each with its issue). Every gap from the Nov 2026 code review is either fixed (issues #17–#26, closed) or lives there. Add an entry to Feature status first; this section stays a pointer.

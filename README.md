@@ -1,7 +1,7 @@
 # AutoSign - Complete DocuSign Implementation
 
 ## 🌟 Project Overview
-AutoSign is a feature-complete electronic signature platform built with modern web technologies. It enables users to securely send, sign, and manage documents online with a user-friendly interface and robust security features.
+AutoSign is an electronic-signature platform and an aspiring **DocuSign competitor** with an AI-native, beyond-PDF roadmap.
 
 ## 🚀 Getting Started
 
@@ -64,7 +64,7 @@ AutoSign is a feature-complete electronic signature platform built with modern w
 - **Audit Trails**: Complete history of all document activities
 - **Legal Compliance**: Timestamping and certificate generation
 - **User Management**: Role-based access control
-- **Notifications**: Email notifications for document status changes
+- **Notifications**: Email on send, on completion (all parties), and expiry reminders
 - **Billing & Payments**: Integrated Paystack payment gateway with subscription management
 - **Subscription Management**: Full subscription lifecycle with cancellation, renewal, and plan switching
 
@@ -77,7 +77,7 @@ AutoSign is a feature-complete electronic signature platform built with modern w
 - **Secure Storage**: Encrypted document storage with access controls
 
 ## 🚧 Development Status
-The core signing flow works end to end and is covered by unit tests and an RLS security harness that run in CI on every pull request. Known gaps and deliberately deferred work (completion PDF assembly, the AI analysis UI, anonymous document preview) are listed with reasons in `CONTEXT.md` and tracked as GitHub issues — check those, not this paragraph, for the truth about any specific feature.
+The core signing flow works end to end and is covered by unit tests and an RLS security harness that run in CI on every pull request to `main`. Known gaps and deliberately deferred work (completion PDF assembly, the AI analysis UI, anonymous document preview) are listed with reasons in `CONTEXT.md` and tracked as GitHub issues — check those, not this paragraph, for the truth about any specific feature.
 
 ## 🤝 Contributing
 Contributions to AutoSign are welcome. Please check the open GitHub issues for areas where help is needed.
