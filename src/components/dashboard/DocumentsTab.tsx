@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-import { Plus, Download, CheckCircle, FileText, Upload, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, Download, FileDown, CheckCircle, FileText, Upload, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { documentStatusColor } from "@/lib/statusPresentation";
 import type { DashboardController } from '@/hooks/useDashboardData';
@@ -23,6 +23,7 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
     pageSize,
     handlePageChange,
     handleDownloadDocument,
+    handleDownloadSignedDocument,
     handleValidateSignature,
     setSelectedDocument,
     setPreviewModalOpen,
@@ -98,6 +99,12 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                             <Download className="w-4 h-4 mr-1" />
                             Download
                           </Button>
+                          {doc.status === 'completed' && (
+                            <Button variant="ghost" size="sm" onClick={() => handleDownloadSignedDocument(doc)}>
+                              <FileDown className="w-4 h-4 mr-1" />
+                              Signed copy
+                            </Button>
+                          )}
                           <Button 
                             variant="ghost" 
                             size="sm" 

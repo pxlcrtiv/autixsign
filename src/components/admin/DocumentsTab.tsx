@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabsContent } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
-import { FileSignature } from 'lucide-react';
+import { FileSignature, RefreshCw } from 'lucide-react';
 import { documentStatusVariant } from "@/lib/statusPresentation";
 import type { AdminDashboardController } from '@/hooks/useAdminData';
 
@@ -11,7 +11,7 @@ interface DocumentsTabProps {
 }
 
 export const DocumentsTab = ({ controller }: DocumentsTabProps) => {
-  const { documents, handleViewCertificate } = controller;
+  const { documents, handleViewCertificate, handleRebuildCompletedDocument } = controller;
 
   return (
     <TabsContent value="documents" className="space-y-4">
@@ -47,6 +47,14 @@ export const DocumentsTab = ({ controller }: DocumentsTabProps) => {
                                 Enhanced
                               </Badge>
                             )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRebuildCompletedDocument(doc)}
+                            >
+                              <RefreshCw className="h-4 w-4 mr-2" />
+                              Rebuild
+                            </Button>
                             <Button 
                               variant="default" 
                               size="sm"

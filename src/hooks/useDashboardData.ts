@@ -4,6 +4,7 @@ import { supabase } from '@/pages/supabase';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from "@/hooks/use-toast";
 import { documentLimitFor } from "@/lib/planLimits";
+import { interpretCompletedDocumentResponse } from '@/lib/completedDocument';
 import type { Document } from "@/types";
 import type { Database } from '@/integrations/supabase/types';
 
@@ -202,6 +203,45 @@ export const useDashboardData = () => {
       toast({
         title: 'Download failed',
         description: 'Please try again later',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  // Issue #46 item 4: download the ASSEMBLED, fully-signed PDF — the plain
+  // Download above fetches the original upload, not the signed copy.
+  const handleDownloadSignedDocument = async (doc: Document) => {
+    try {
+      const { data, error } = await supabase.functions.invoke('completed-document', {
+        body: { documentId: doc.id },
+      });
+      const outcome = interpretCompletedDocumentResponse(data, error);
+      if (outcome.kind === 'download') {
+        const link = document.createElement('a');
+        link.href = outcome.url;
+        link.download = `${doc.title}-signed.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        toast({
+          title: 'Signed document downloaded',
+          description: `Successfully downloaded the signed copy of ${doc.title}`,
+        });
+        return;
+      }
+      if (outcome.kind === 'not-ready') {
+        toast({
+          title: 'Signed copy not ready',
+          description: 'The signed copy has not been assembled for this document yet.',
+        });
+        return;
+      }
+      throw new Error(outcome.message);
+    } catch (signedError) {
+      console.error('Error downloading signed document:', signedError);
+      toast({
+        title: 'Signed download failed',
+        description: signedError instanceof Error ? signedError.message : 'Please try again later',
         variant: 'destructive',
       });
     }
@@ -475,6 +515,7 @@ export const useDashboardData = () => {
     setSelectedDocument,
     handlePageChange,
     handleDownloadDocument,
+    handleDownloadSignedDocument,
     handleEditProfile,
     handleSignOut,
     handleResendRequest,
