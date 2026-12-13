@@ -29,6 +29,7 @@ export default function SigningPage() {
   const [documentUrl, setDocumentUrl] = useState("");
   const [showSignaturePad, setShowSignaturePad] = useState(false);
   const [declineDialogOpen, setDeclineDialogOpen] = useState(false);
+  const [completedUrl, setCompletedUrl] = useState<string | null>(null);
 
   useEffect(() => {
     fetchSigningData();
@@ -82,7 +83,7 @@ export default function SigningPage() {
     setSigning(true);
 
     try {
-      const { error } = await supabase.functions.invoke("complete-signature", {
+      const { data, error } = await supabase.functions.invoke("complete-signature", {
         body: {
           token,
           signatureData,
@@ -91,6 +92,9 @@ export default function SigningPage() {
       });
 
       if (error) throw error;
+      // The assembled document (ticket #33) — present when this signature
+      // completed the request and process-pdf succeeded.
+      setCompletedUrl((data as { completedDocumentUrl?: string } | null)?.completedDocumentUrl ?? null);
 
       toast.success("Document signed successfully!");
       setCompleted(true);
@@ -144,6 +148,13 @@ export default function SigningPage() {
               Thank you for signing this document. All parties will be notified.
             </CardDescription>
           </CardHeader>
+          {completedUrl && (
+            <CardContent className="text-center">
+              <Button variant="outline" onClick={() => window.open(completedUrl, '_blank')}>
+                Download completed document
+              </Button>
+            </CardContent>
+          )}
         </Card>
       </div>
     );

@@ -74,6 +74,9 @@ const completedEmailTemplate = ({
 `;
 
 // Function to fetch a PDF file from Supabase Storage
+/** Signed-URL lifetime for assembled-document downloads (7 days). */
+const COMPLETED_URL_TTL_SECONDS = 7 * 24 * 3600;
+
 async function fetchPdfFromStorage(bucket: string, path: string): Promise<Uint8Array> {
   const { data, error } = await supabase
     .storage
@@ -105,13 +108,17 @@ async function uploadPdfToStorage(
     throw new Error(`Failed to upload file: ${error.message}`);
   }
 
-  // Generate a public URL for the uploaded file
-  const { data: { publicUrl } } = supabase
+  // Private bucket: hand back a signed URL, not a public one that 403s.
+  const { data: signed, error: signError } = await supabase
     .storage
     .from(bucket)
-    .getPublicUrl(path);
+    .createSignedUrl(path, COMPLETED_URL_TTL_SECONDS);
 
-  return publicUrl;
+  if (signError || !signed) {
+    throw new Error(signError?.message ?? 'Could not create signed URL');
+  }
+
+  return signed.signedUrl;
 }
 
 // Function to add signature to PDF
@@ -225,7 +232,7 @@ serve(async (req: Request) => {
     // 6. Get signature request details
     const { data: signatureRequest, error: requestError } = await supabase
       .from('signature_requests')
-      .select('id, title, document_path, sender_id, completed_at, document_id')
+      .select('id, title, sender_id, completed_at, document_id, watermarked_file_path, completed_document_path')
       .eq('id', signatureRequestId)
       .single();
 
@@ -277,20 +284,19 @@ serve(async (req: Request) => {
       });
     }
 
-    // 10. If already completed, return existing document
-    if (signatureRequest.completed_at) {
-      // Check if there's already a completed document
-      const { data: completedDoc, error: completedDocError } = await supabase
+    // 10. If this request's PDF was already assembled, return the stored copy
+    // (complete-signature sets completed_at BEFORE calling us, so the stored
+    // path — not completed_at — is the "already processed" marker).
+    if (signatureRequest.completed_document_path) {
+      const { data: existingSigned } = await supabase.storage
         .from('documents')
-        .select('completed_document_url')
-        .eq('signature_request_id', signatureRequestId)
-        .single();
+        .createSignedUrl(signatureRequest.completed_document_path, COMPLETED_URL_TTL_SECONDS);
 
-      if (!completedDocError && completedDoc?.completed_document_url) {
+      if (existingSigned?.signedUrl) {
         return new Response(JSON.stringify({
           success: true,
           message: 'Document already processed',
-          completedDocumentUrl: completedDoc.completed_document_url
+          completedDocumentUrl: existingSigned.signedUrl
         }), {
           headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
           status: 200
@@ -299,33 +305,44 @@ serve(async (req: Request) => {
     }
 
     try {
-      // 11. Fetch the original document
-      const originalPdfBytes = await fetchPdfFromStorage(
-        'documents',
-        signatureRequest.document_path
-      );
+      // 11. Fetch the source document: the per-request watermarked copy if
+      // one exists (signers saw that copy — ADR-0004), else the shared
+      // original.
+      const { data: documentRow, error: documentError } = await supabase
+        .from('documents')
+        .select('file_path, watermark_enabled, watermark_text, watermark_type')
+        .eq('id', signatureRequest.document_id)
+        .single();
+
+      if (documentError || !documentRow) {
+        console.error('Failed to fetch document:', documentError);
+        return new Response(JSON.stringify({ error: 'Failed to fetch document' }), {
+          headers: { ...corsPreflightHeaders, 'Content-Type': 'application/json' },
+          status: 500
+        });
+      }
+
+      const sourcePath = signatureRequest.watermarked_file_path ?? documentRow.file_path;
+      const originalPdfBytes = await fetchPdfFromStorage('documents', sourcePath);
 
       let processedPdfBytes = originalPdfBytes;
 
-      // 12. Apply watermark if enabled for this document
-      if (signatureRequest.document_id) {
-        const { data: documentData, error: documentError } = await supabase
-          .from('documents')
-          .select('watermark_enabled, watermark_text, watermark_type')
-          .eq('id', signatureRequest.document_id)
-          .single();
-
-        if (!documentError && documentData && documentData.watermark_enabled && documentData.watermark_text) {
-          console.log(`Applying watermark to document: ${documentData.watermark_text}`);
-          try {
-            processedPdfBytes = await addWatermarkToPdf(
-              processedPdfBytes,
-              documentData.watermark_text
-            );
-          } catch (watermarkError) {
-            console.error('Error applying watermark:', watermarkError);
-            // Continue processing without watermark
-          }
+      // 12. Apply the watermark if enabled — and only if the source is not
+      // ALREADY the per-request watermarked copy (ADR-0004: no double pass).
+      if (
+        !signatureRequest.watermarked_file_path &&
+        documentRow.watermark_enabled &&
+        documentRow.watermark_text
+      ) {
+        console.log(`Applying watermark to document: ${documentRow.watermark_text}`);
+        try {
+          processedPdfBytes = await addWatermarkToPdf(
+            processedPdfBytes,
+            documentRow.watermark_text
+          );
+        } catch (watermarkError) {
+          console.error('Error applying watermark:', watermarkError);
+          // Continue processing without watermark
         }
       }
 
@@ -372,41 +389,18 @@ serve(async (req: Request) => {
       );
 
       // 15. Update the database with completion info
-      const now = new Date().toISOString();
       
-      // Update signature_requests table
-      await supabase
+      // Record the assembled artifact on the REQUEST row. complete-signature
+      // owns status/completed_at (it set them before calling us) and
+      // `documents` has no signature_request_id — the old update/insert block
+      // targeted columns and keys that exist in no migration and failed
+      // silently on every run.
+      const { error: pathUpdateError } = await supabase
         .from('signature_requests')
-        .update({
-          status: 'completed',
-          completed_at: now
-        })
+        .update({ completed_document_path: completedDocPath })
         .eq('id', signatureRequestId);
-
-      // Update or create document record
-      const { data: existingDoc } = await supabase
-        .from('documents')
-        .select('id')
-        .eq('signature_request_id', signatureRequestId)
-        .single();
-
-      if (existingDoc) {
-        await supabase
-          .from('documents')
-          .update({
-            completed_document_url: completedDocUrl,
-            completed_at: now
-          })
-          .eq('id', existingDoc.id);
-      } else {
-        await supabase
-          .from('documents')
-          .insert({
-            signature_request_id: signatureRequestId,
-            original_document_url: signatureRequest.document_path,
-            completed_document_url: completedDocUrl,
-            completed_at: now
-          });
+      if (pathUpdateError) {
+        console.error('Failed to record completed document path:', pathUpdateError);
       }
 
       // 16. Get sender details
@@ -447,9 +441,8 @@ serve(async (req: Request) => {
 
       // 17. Log completion in audit logs
       await supabase.from('audit_logs').insert({
+        signature_request_id: signatureRequestId,
         action: 'document_processed',
-        entity_type: 'signature_request',
-        entity_id: signatureRequestId,
         user_id: signatureRequest.sender_id,
         ip_address: ip,
         details: JSON.stringify({
