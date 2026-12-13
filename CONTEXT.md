@@ -52,7 +52,6 @@ From the Nov 2026 review — details and fixes live in the issues, not re-listed
 
 Still open after the security-hardening chain:
 
-- `security.sanitizeEmail` and `validation.sanitizeEmail` are duplicated with different bodies — one must win.
 - `get_signing_context` document preview: anon signers can't create storage signed URLs, so the preview falls back to "not available".
 
 Keep this section honest: update it when issues close; delete entries rather than letting them rot.

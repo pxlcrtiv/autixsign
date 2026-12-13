@@ -8,6 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { PenTool, AlertCircle, CheckCircle, Eye, EyeOff, Mail } from 'lucide-react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { emailSchema, passwordSchema, nameSchema } from "@/lib/validation";
+import { PasswordStrengthMeter } from "@/components/PasswordStrengthMeter";
 
 const Auth = () => {
   const { signIn, signUp, resetPassword, user, loading } = useAuth();
@@ -16,6 +18,7 @@ const Auth = () => {
   const [success, setSuccess] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isForgotPasswordMode, setIsForgotPasswordMode] = useState(false);
+  const [signupPassword, setSignupPassword] = useState('');
   const location = useLocation();
   
   // Parse URL parameters to determine which tab to show
@@ -83,6 +86,27 @@ const Auth = () => {
     const email = formData.get('email') as string;
     const password = formData.get('password') as string;
     const fullName = formData.get('fullName') as string;
+
+    // ADR-0001: the signup gate validates against the same PASSWORD_POLICY
+    // that drives the strength meter below the field.
+    const nameCheck = nameSchema.safeParse(fullName);
+    if (!nameCheck.success) {
+      setError(nameCheck.error.issues[0]?.message ?? 'Invalid name');
+      setIsLoading(false);
+      return;
+    }
+    const emailCheck = emailSchema.safeParse(email);
+    if (!emailCheck.success) {
+      setError(emailCheck.error.issues[0]?.message ?? 'Invalid email address');
+      setIsLoading(false);
+      return;
+    }
+    const passwordCheck = passwordSchema.safeParse(password);
+    if (!passwordCheck.success) {
+      setError(passwordCheck.error.issues[0]?.message ?? 'Invalid password');
+      setIsLoading(false);
+      return;
+    }
 
     const { error } = await signUp(email, password, fullName);
     
@@ -263,8 +287,10 @@ const Auth = () => {
                       placeholder="••••••••"
                       required
                       disabled={isLoading}
-                      minLength={6}
+                      value={signupPassword}
+                      onChange={(e) => setSignupPassword(e.target.value)}
                     />
+                    <PasswordStrengthMeter password={signupPassword} />
                   </div>
                   <Button 
                     type="submit" 

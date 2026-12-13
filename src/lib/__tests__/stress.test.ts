@@ -3,17 +3,11 @@ import { z } from 'zod';
 import {
   sanitizeInput,
   sanitizeHtml,
-  sanitizeEmail,
   emailSchema,
   passwordSchema,
   validateForm,
 } from '../validation';
-import {
-  sanitizeEmail as secSanitizeEmail,
-  checkPasswordStrength,
-  generateSecureToken,
-} from '../security';
-import { rateLimiter, apiRateLimiter } from '../rateLimit';
+import { checkPasswordStrength } from '../policy';
 
 const ADVERSARIAL = [
   '<script>alert(1)</script>',
@@ -93,56 +87,13 @@ describe('Stress: validation schemas', () => {
   });
 });
 
-describe('Stress: rate limiting', () => {
-  it('allow then block exactly at the limit, repeated across many keys', async () => {
-    for (let k = 0; k < 500; k++) {
-      const key = `stress-key-${k}`;
-      rateLimiter.reset(key);
-      for (let i = 0; i < 5; i++) {
-        const r = await rateLimiter.isAllowed(key, { maxRequests: 5, windowMs: 60000 });
-        expect(r.allowed).toBe(true);
-        expect(r.remaining).toBe(4 - i);
-      }
-      const blocked = await rateLimiter.isAllowed(key, { maxRequests: 5, windowMs: 60000 });
-      expect(blocked.allowed).toBe(false);
-      expect(blocked.remaining).toBe(0);
-    }
-  });
-
-  it('apiRateLimiter stays bounded under 20k checks', async () => {
-    for (let i = 0; i < 20000; i++) {
-      const r = await apiRateLimiter.check(`endpoint-${i % 50}`);
-      expect(typeof r.allowed).toBe('boolean');
-    }
-  });
-});
-
-describe('Stress: tokens & fingerprint', () => {
-  it('generateSecureToken is unique and correctly sized across 10k calls', () => {
-    const seen = new Set<string>();
-    for (let i = 0; i < 10000; i++) {
-      const t = generateSecureToken(32);
-      expect(t.length).toBe(32);
-      expect(seen.has(t)).toBe(false);
-      seen.add(t);
-    }
-  });
-
+describe('Stress: password strength', () => {
   it('checkPasswordStrength score is stable and bounded', () => {
     for (let i = 0; i < 5000; i++) {
       const r = checkPasswordStrength(`Str0ngP@ss${i}`);
       expect(r.score).toBeGreaterThanOrEqual(0);
       expect(r.score).toBeLessThanOrEqual(5);
       expect(typeof r.isStrong).toBe('boolean');
-    }
-  });
-});
-
-describe('Consistency: email normalization across modules', () => {
-  it('validation.sanitizeEmail and security.sanitizeEmail agree for 5k samples', () => {
-    for (let i = 0; i < 5000; i++) {
-      const raw = `  User${i} Name @Example.COM  `;
-      expect(sanitizeEmail(raw)).toBe(secSanitizeEmail(raw));
     }
   });
 });

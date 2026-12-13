@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { getErrorMessage } from "@/lib/errorHandler";
 import type { Database } from "@/integrations/supabase/types";
+import { emailSchema } from "@/lib/validation";
 import PDFViewer from "@/components/PDFViewer";
 import { ArrowLeft, Plus, X, ArrowUp, ArrowDown, AlertCircle, CheckCircle, Send, Mail, HelpCircle, FileSignature, FileText, Lock, Edit3, Eye } from "lucide-react";
 
@@ -122,11 +123,9 @@ export default function SendDocument() {
     setRecipients(recipients.filter((_, i) => i !== index));
   };
 
-  // Email validation function
-  const isValidEmail = (email: string): boolean => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-  };
+  // Single source of truth: the shared schema (same as the signup gate)
+  const isValidEmail = (email: string): boolean =>
+    emailSchema.safeParse(email).success;
 
   const updateRecipient = (index: number, field: keyof Recipient, value: string) => {
     const existing = recipients[index];
