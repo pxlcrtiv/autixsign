@@ -91,7 +91,9 @@ const AdminDashboard = () => {
             </CardHeader>
             <CardContent>
               {Object.keys(data.stats.revenueThisMonth).length === 0 ? (
-                <div className="text-2xl font-bold text-foreground">0.00</div>
+                // schema default currency (payment_transactions.currency
+                // DEFAULT 'USD') — populated lines carry their own code
+                <div className="text-2xl font-bold text-foreground">USD 0.00</div>
               ) : (
                 Object.entries(data.stats.revenueThisMonth).map(([code, amount]) => (
                   <div key={code} className="text-2xl font-bold text-foreground">

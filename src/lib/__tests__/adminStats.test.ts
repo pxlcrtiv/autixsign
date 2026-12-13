@@ -111,4 +111,32 @@ describe('computeAdminStats', () => {
     );
     expect(stats.revenueThisMonth).toEqual({ USD: 0.3 });
   });
+
+  it('excludes rows with a malformed created_at (NaN must never count)', () => {
+    const stats = computeAdminStats(
+      null,
+      [],
+      [
+        payment('completed', 'USD', 999, 'not-a-date'),
+        payment('completed', 'USD', 1, '2026-06-05T00:00:00Z'),
+      ],
+      NOW
+    );
+    expect(stats.revenueThisMonth).toEqual({ USD: 1 });
+  });
+
+  it('rolls the UTC calendar over December (spec review pin)', () => {
+    const dec = new Date('2026-12-15T00:00:00Z');
+    const stats = computeAdminStats(
+      null,
+      [],
+      [
+        payment('completed', 'USD', 10, '2026-12-01T00:00:00Z'), // in
+        payment('completed', 'USD', 20, '2026-11-30T23:59:59Z'), // Nov out
+        payment('completed', 'USD', 40, '2027-01-01T00:00:00Z'), // next year out
+      ],
+      dec
+    );
+    expect(stats.revenueThisMonth).toEqual({ USD: 10 });
+  });
 });

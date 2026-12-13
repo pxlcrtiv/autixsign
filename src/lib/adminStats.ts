@@ -61,6 +61,9 @@ export function computeAdminStats(
   for (const payment of payments) {
     if (payment.status !== 'completed') continue;
     const createdAt = new Date(payment.created_at).getTime();
+    // NaN comparisons are all false — a malformed timestamp would slip
+    // through both guards and inflate revenue (spec review of #55).
+    if (!Number.isFinite(createdAt)) continue;
     if (createdAt < monthStart || createdAt >= nextMonthStart) continue;
     const currency = payment.currency || 'USD';
     revenueThisMonth[currency] = roundToCents(
