@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "@supabase/supabase-js";
 import { Resend } from 'resend';
-import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
+import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 
 // Framework convention: Deno serve + Deno.env (ADR-0003). This function has
@@ -83,7 +83,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
 
     // Validate required parameters
     if (!signatureRequestId) {
-      return json({ error: 'signatureRequestId is required' }, 400);
+      return jsonResponse({ error: 'signatureRequestId is required' }, 400);
     }
 
     // Get signature request details
@@ -95,7 +95,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
 
     if (requestError || !signatureRequest) {
       console.error('Failed to fetch signature request:', requestError);
-      return json({ error: 'Failed to fetch signature request' }, 404);
+      return jsonResponse({ error: 'Failed to fetch signature request' }, 404);
     }
 
     // Check rate limiting (30 requests per minute for scheduled, 10 for manual)
@@ -114,7 +114,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
 
     if (senderError || !sender) {
       console.error('Failed to fetch sender details:', senderError);
-      return json({ error: 'Failed to fetch sender details' }, 500);
+      return jsonResponse({ error: 'Failed to fetch sender details' }, 500);
     }
 
     // Fetch pending recipients for this request
@@ -133,7 +133,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
 
     if (recipientsError || !recipients || recipients.length === 0) {
       console.error('No pending recipients found:', recipientsError);
-      return json({ 
+      return jsonResponse({ 
         error: recipientsError ? 'Failed to fetch recipients' : 'No pending recipients found',
         status: recipientsError ? 500 : 404
       }, recipientsError ? 500 : 404);
@@ -200,7 +200,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
     }
 
     // Return results
-    return json({
+    return jsonResponse({
       success: true,
       message: `Reminders sent to ${sentEmails.length} recipients`,
       sent: sentEmails,
@@ -209,7 +209,7 @@ const handleManualReminders = async (req: Request): Promise<Response> => {
 
   } catch (error) {
     console.error('Error processing reminder request:', error);
-    return json({ error: 'Internal server error' }, 500);
+    return jsonResponse({ error: 'Internal server error' }, 500);
   }
 };
 
@@ -219,7 +219,7 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
     // Verify this is called from a trusted source (e.g., Supabase Edge Functions cron)
     const authHeader = req.headers.get('Authorization');
     if (authHeader !== `Bearer ${Deno.env.get('CRON_SECRET')}`) {
-      return json({ error: 'Unauthorized' }, 401);
+      return jsonResponse({ error: 'Unauthorized' }, 401);
     }
 
     // Find signature requests that need reminders
@@ -248,7 +248,7 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
 
     if (requestsError || !signatureRequests || signatureRequests.length === 0) {
       console.log('No signature requests need reminders');
-      return json({ message: 'No signature requests need reminders' });
+      return jsonResponse({ message: 'No signature requests need reminders' });
     }
 
     // Process each request
@@ -319,7 +319,7 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
         .eq('id', request.id);
     }
 
-    return json({
+    return jsonResponse({
       success: true,
       message: `Scheduled reminders sent to ${totalRemindersSent} recipients`,
       totalRequestsProcessed: signatureRequests.length
@@ -327,16 +327,11 @@ const handleScheduledReminders = async (req: Request): Promise<Response> => {
 
   } catch (error) {
     console.error('Error processing scheduled reminders:', error);
-    return json({ error: 'Internal server error' }, 500);
+    return jsonResponse({ error: 'Internal server error' }, 500);
   }
 };
 
 // Framework-agnostic response helper (same shape as the other functions)
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
 
 serve(async (req) => {
   const { pathname } = new URL(req.url);
@@ -345,7 +340,7 @@ serve(async (req) => {
     return new Response('ok', { headers: corsPreflightHeaders });
   }
   if (req.method === 'GET' && pathname === '/health') {
-    return json({ status: 'ok' });
+    return jsonResponse({ status: 'ok' });
   }
   if (req.method === 'POST' && pathname === '/') {
     return handleManualReminders(req);
@@ -353,5 +348,5 @@ serve(async (req) => {
   if (req.method === 'GET' && pathname === '/scheduled') {
     return handleScheduledReminders(req);
   }
-  return json({ error: 'Not found' }, 404);
+  return jsonResponse({ error: 'Not found' }, 404);
 });

@@ -3,10 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 import { PDFDocument, PDFFont, PDFFontFactory, PDFPage, rgb, StandardFonts } from 'pdf-lib';
 import { format } from 'date-fns';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
-
-// Initialize server and middleware
-const app = new Hono();
-app.use('*', cors());
+import { resolveUserByToken } from "../_shared/auth.ts";
+import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse, securityHeaders } from "../_shared/cors.ts";
 
 // Initialize Supabase client
 const supabase = createClient(
@@ -372,18 +370,18 @@ async function verifyUserAccessToAuditTrail(signatureRequestId: string, authHead
 }
 
 // Main API endpoint
-app.post('/', async (c) => {
+const handleGenerateAuditTrail = async (req: Request): Promise<Response> => {
   try {
     // Check authorization
-    const authHeader = c.req.header('Authorization');
+    const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
-      return c.json({ error: 'Authorization header is required' }, 401);
+      return jsonResponse({ error: 'Authorization header is required' }, 401);
     }
 
     // Verify user has access to this audit trail
     const authCheck = await verifyUserAccessToAuditTrail('', authHeader);
     if (!authCheck.authorized) {
-      return c.json({ error: 'Unauthorized access to audit trail' }, 403);
+      return jsonResponse({ error: 'Unauthorized access to audit trail' }, 403);
     }
 
     // Rate limiting (10 requests per minute per user)
@@ -391,25 +389,25 @@ app.post('/', async (c) => {
     const rateLimitResult = await checkRateLimit(userId, 10, 60);
     
     if (!rateLimitResult.allowed) {
-      return c.json({ 
+      return jsonResponse({ 
         error: 'Rate limit exceeded',
         retryAfter: Math.ceil((rateLimitResult.resetTime - Date.now()) / 1000)
       }, 429);
     }
 
     // Parse request body
-    const body = await c.req.json();
+    const body = await req.json();
     const { signatureRequestId } = body;
 
     // Validate required parameters
     if (!signatureRequestId) {
-      return c.json({ error: 'signatureRequestId is required' }, 400);
+      return jsonResponse({ error: 'signatureRequestId is required' }, 400);
     }
 
     // Re-verify user has access to this specific audit trail
     const specificAuthCheck = await verifyUserAccessToAuditTrail(signatureRequestId, authHeader);
     if (!specificAuthCheck.authorized) {
-      return c.json({ error: 'Unauthorized access to audit trail' }, 403);
+      return jsonResponse({ error: 'Unauthorized access to audit trail' }, 403);
     }
 
     // Get signature request details
@@ -421,7 +419,7 @@ app.post('/', async (c) => {
 
     if (requestError || !signatureRequest) {
       console.error('Failed to fetch signature request:', requestError);
-      return c.json({ error: 'Failed to fetch signature request' }, 404);
+      return jsonResponse({ error: 'Failed to fetch signature request' }, 404);
     }
 
     // Get sender details
@@ -509,7 +507,7 @@ app.post('/', async (c) => {
         'Referrer-Policy': 'strict-origin-when-cross-origin'
       };
 
-      return c.json({
+      return jsonResponse({
         success: true,
         message: 'Audit trail generated successfully',
         auditTrailUrl
@@ -517,26 +515,30 @@ app.post('/', async (c) => {
 
     } catch (pdfError) {
       console.error('Error generating audit trail:', pdfError);
-      return c.json({ error: 'Failed to generate audit trail' }, 500);
+      return jsonResponse({ error: 'Failed to generate audit trail' }, 500);
     }
 
   } catch (error) {
     console.error('Error in generate-audit-trail function:', error);
-    return c.json({ error: 'Internal server error' }, 500);
+    return jsonResponse({ error: 'Internal server error' }, 500);
   }
-});
+};
 
 // Health check endpoint
-app.get('/health', (c) => {
-  const securityHeaders = {
-    'Content-Security-Policy': "default-src 'self'",
-    'X-Content-Type-Options': 'nosniff',
-    'X-Frame-Options': 'DENY',
-    'X-XSS-Protection': '1; mode=block',
-    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
-    'Referrer-Policy': 'strict-origin-when-cross-origin'
-  };
-  return c.json({ status: 'ok' }, 200, securityHeaders);
-});
+const handleHealth = (): Response =>
+  jsonResponse({ status: 'ok' }, 200, securityHeaders);
 
-export default serve(app);
+serve(async (req) => {
+  const { pathname } = new URL(req.url);
+
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsPreflightHeaders });
+  }
+  if (req.method === 'GET' && pathname === '/health') {
+    return handleHealth();
+  }
+  if (req.method === 'POST' && pathname === '/') {
+    return handleGenerateAuditTrail(req);
+  }
+  return jsonResponse({ error: 'Not found' }, 404);
+});

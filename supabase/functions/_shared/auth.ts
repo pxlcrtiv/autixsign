@@ -71,9 +71,19 @@ export async function authenticateCaller(
  * (for call sites that already hold a client, e.g. the module-level service
  * clients of the former Hono functions).
  */
+/** Anything with a Supabase-shaped getUser — lets narrow helper clients
+ *  (e.g. rateLimiter's) share the path without casts. */
+export interface TokenValidatingClient {
+  auth: {
+    getUser(
+      token?: string
+    ): Promise<{ data: { user: User | null }; error: { message: string } | null }>;
+  };
+}
+
 export async function resolveUserByToken(
   token: string,
-  client: SupabaseClient
+  client: TokenValidatingClient
 ): Promise<User | null> {
   const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) return null;

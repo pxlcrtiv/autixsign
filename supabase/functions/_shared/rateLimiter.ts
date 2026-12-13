@@ -1,4 +1,5 @@
 import { Redis } from "https://deno.land/x/upstash_redis@v1.19.3/mod.ts";
+import { corsHeaders } from "./cors.ts";
 
 interface RateLimitResult {
   allowed: boolean;
@@ -162,7 +163,7 @@ export async function getUserId(req: Request, supabase: SupabaseAuthClient): Pro
     }
 
     const token = authHeader.substring(7);
-    const user = await resolveUserByToken(token, supabase as Parameters<typeof resolveUserByToken>[1]);
+    const user = await resolveUserByToken(token, supabase);
 
     return user?.id ?? null;
   } catch (error) {
@@ -190,6 +191,7 @@ export function sendRateLimitResponse(rateLimitResult: RateLimitResult): Respons
     {
       status: 429,
       headers: {
+        ...corsHeaders,
         'Content-Type': 'application/json',
         'X-RateLimit-Limit': rateLimitResult.limit.toString(),
         'X-RateLimit-Remaining': rateLimitResult.remaining.toString(),

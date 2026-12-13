@@ -41,6 +41,7 @@ GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026
 
 - **ADR-0001** — password floor: the signup gate and the strength meter derive from one `PASSWORD_POLICY` constant (`src/lib/policy.ts`).
 - **ADR-0002** — signing recipients are reached only through token-validated RPCs (`get_signing_context` / `decline_signing`); anonymous clients never touch the table directly.
+- **ADR-0003** — edge functions run on Deno std `serve` with one auth preamble (`_shared/auth.ts`); `Deno.env` everywhere; service-role key is the default for caller authentication.
 
 ## Known gaps (maintained here)
 

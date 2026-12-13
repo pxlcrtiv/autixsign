@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "@supabase/supabase-js";
-import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders } from "../_shared/cors.ts";
+import { corsHeaders, corsHeadersWithMethods as corsPreflightHeaders, jsonResponse } from "../_shared/cors.ts";
 import { checkRateLimit, sendRateLimitResponse } from "../_shared/rateLimiter.ts";
 import { resolveUserByToken } from "../_shared/auth.ts";
 
@@ -81,11 +81,6 @@ const voidSignatureRequest = async (requestId: string, userId: string) => {
 };
 
 // Main handler
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-  });
 
 serve(async (req) => {
   const { pathname } = new URL(req.url);
@@ -94,10 +89,10 @@ serve(async (req) => {
     return new Response('ok', { headers: corsPreflightHeaders });
   }
   if (req.method === 'GET' && pathname === '/health') {
-    return json({ status: 'ok' });
+    return jsonResponse({ status: 'ok' });
   }
   if (req.method !== 'POST' || pathname !== '/') {
-    return json({ error: 'Not found' }, 404);
+    return jsonResponse({ error: 'Not found' }, 404);
   }
 
   try {
@@ -120,13 +115,13 @@ serve(async (req) => {
 
     const validation = validateRequest(requestBody);
     if (!validation.valid) {
-      return json({ error: validation.error }, 400);
+      return jsonResponse({ error: validation.error }, 400);
     }
 
     const result = await voidSignatureRequest(requestBody.requestId, user.id);
-    return json(result, 200);
+    return jsonResponse(result, 200);
   } catch (error) {
     console.error('Error voiding signature request:', error);
-    return json({ error: (error as Error).message }, 500);
+    return jsonResponse({ error: (error as Error).message }, 500);
   }
 });
