@@ -4,26 +4,21 @@ import PDFViewer from '../PDFViewer';
 import type { DashboardController } from '@/hooks/useDashboardData';
 
 const DocumentPreviewModal = ({ controller }: { controller: DashboardController }) => {
-  const {
-    previewModalOpen,
-    setPreviewModalOpen,
-    selectedDocument,
-    getDocumentPreviewUrl,
-  } = controller;
+  const { ui, actions } = controller;
 
   return (
-    <Dialog open={previewModalOpen} onOpenChange={setPreviewModalOpen}>
+    <Dialog open={ui.previewModalOpen} onOpenChange={ui.setPreviewModalOpen}>
         <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl">Document Preview</DialogTitle>
             <DialogDescription>
-              {selectedDocument?.title || 'Previewing document'}
+              {ui.selectedDocument?.title || 'Previewing document'}
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4">
-            {selectedDocument ? (
+            {ui.selectedDocument ? (
               <PDFViewer
-                pdfUrl={getDocumentPreviewUrl(selectedDocument)}
+                pdfUrl={actions.getDocumentPreviewUrl(ui.selectedDocument)}
                 fields={[]}
                 onFieldsUpdate={() => {}}
                 isEditing={false}

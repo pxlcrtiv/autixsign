@@ -11,23 +11,7 @@ import { CertificateModal } from '@/components/certificate/CertificateModal';
 import DocumentPreviewModal from './DocumentPreviewModal';
 
 const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
-  const {
-    documents,
-    searchQuery,
-    setSearchQuery,
-    statusFilter,
-    setStatusFilter,
-    totalPages,
-    totalDocuments,
-    currentPage,
-    pageSize,
-    handlePageChange,
-    handleDownloadDocument,
-    handleDownloadSignedDocument,
-    handleValidateSignature,
-    setSelectedDocument,
-    setPreviewModalOpen,
-  } = controller;
+  const { data, filters, ui, actions } = controller;
 
   return (
     <>
@@ -38,12 +22,12 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                     <div className="flex-1 sm:flex-initial relative">
                       <Input
                         placeholder="Search documents..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        value={filters.searchQuery}
+                        onChange={(e) => filters.setSearchQuery(e.target.value)}
                         className="pr-10"
                       />
                     </div>
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                    <Select value={filters.statusFilter} onValueChange={filters.setStatusFilter}>
                       <SelectTrigger>
                         <SelectValue placeholder="Filter by status" />
                       </SelectTrigger>
@@ -64,10 +48,10 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                 </div>
                 
                 <div className="space-y-4">
-                  {documents
+                  {data.documents
                     .filter(doc => {
-                      const matchesSearch = doc.title.toLowerCase().includes(searchQuery.toLowerCase());
-                      const matchesStatus = statusFilter === 'all' || doc.status === statusFilter;
+                      const matchesSearch = doc.title.toLowerCase().includes(filters.searchQuery.toLowerCase());
+                      const matchesStatus = filters.statusFilter === 'all' || doc.status === filters.statusFilter;
                       return matchesSearch && matchesStatus;
                     })
                     .map((doc) => (
@@ -89,18 +73,18 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                             variant="ghost" 
                             size="sm" 
                             onClick={() => {
-                              setSelectedDocument(doc);
-                              setPreviewModalOpen(true);
+                              ui.setSelectedDocument(doc);
+                              ui.setPreviewModalOpen(true);
                             }}
                           >
                             Preview
                           </Button>
-                          <Button variant="ghost" size="sm" onClick={() => handleDownloadDocument(doc)}>
+                          <Button variant="ghost" size="sm" onClick={() => actions.handleDownloadDocument(doc)}>
                             <Download className="w-4 h-4 mr-1" />
                             Download
                           </Button>
                           {doc.status === 'completed' && (
-                            <Button variant="ghost" size="sm" onClick={() => handleDownloadSignedDocument(doc)}>
+                            <Button variant="ghost" size="sm" onClick={() => actions.handleDownloadSignedDocument(doc)}>
                               <FileDown className="w-4 h-4 mr-1" />
                               Signed copy
                             </Button>
@@ -108,7 +92,7 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                           <Button 
                             variant="ghost" 
                             size="sm" 
-                            onClick={() => handleValidateSignature(doc.id)}
+                            onClick={() => actions.handleValidateSignature(doc.id)}
                           >
                             <CheckCircle className="w-4 h-4 mr-1" />
                             Validate
@@ -118,7 +102,7 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                     </Card>
                   ))}
                   
-                  {documents.length === 0 && (
+                  {data.documents.length === 0 && (
                     <Card className="bg-gradient-card shadow-card">
                       <CardContent className="text-center py-12">
                         <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
@@ -137,41 +121,41 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                   )}
 
                   {/* Pagination Controls */}
-                  {totalPages > 1 && (
+                  {data.totalPages > 1 && (
                     <div className="flex items-center justify-between mt-6">
                       <p className="text-sm text-muted-foreground">
-                        Showing {((currentPage - 1) * pageSize) + 1} to {Math.min(currentPage * pageSize, totalDocuments)} of {totalDocuments} documents
+                        Showing {((data.currentPage - 1) * data.pageSize) + 1} to {Math.min(data.currentPage * data.pageSize, data.totalDocuments)} of {data.totalDocuments} documents
                       </p>
                       <div className="flex items-center gap-2">
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => handlePageChange(currentPage - 1)}
-                          disabled={currentPage === 1}
+                          onClick={() => actions.handlePageChange(data.currentPage - 1)}
+                          disabled={data.currentPage === 1}
                           className="transition-all duration-200"
                         >
                           <ChevronLeft className="w-4 h-4 mr-1" />
                           Previous
                         </Button>
                         <div className="flex items-center gap-1">
-                          {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                          {Array.from({ length: Math.min(data.totalPages, 5) }, (_, i) => {
                             let pageNum;
-                            if (totalPages <= 5) {
+                            if (data.totalPages <= 5) {
                               pageNum = i + 1;
-                            } else if (currentPage <= 3) {
+                            } else if (data.currentPage <= 3) {
                               pageNum = i + 1;
-                            } else if (currentPage >= totalPages - 2) {
-                              pageNum = totalPages - 4 + i;
+                            } else if (data.currentPage >= data.totalPages - 2) {
+                              pageNum = data.totalPages - 4 + i;
                             } else {
-                              pageNum = currentPage - 2 + i;
+                              pageNum = data.currentPage - 2 + i;
                             }
 
                             return (
                               <Button
                                 key={pageNum}
-                                variant={currentPage === pageNum ? "default" : "outline"}
+                                variant={data.currentPage === pageNum ? "default" : "outline"}
                                 size="sm"
-                                onClick={() => handlePageChange(pageNum)}
+                                onClick={() => actions.handlePageChange(pageNum)}
                                 className="w-10 h-10 transition-all duration-200"
                               >
                                 {pageNum}
@@ -182,8 +166,8 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => handlePageChange(currentPage + 1)}
-                          disabled={currentPage === totalPages}
+                          onClick={() => actions.handlePageChange(data.currentPage + 1)}
+                          disabled={data.currentPage === data.totalPages}
                           className="transition-all duration-200"
                         >
                           Next
@@ -197,7 +181,7 @@ const DocumentsTab = ({ controller }: { controller: DashboardController }) => {
 
       <DocumentPreviewModal controller={controller} />
       <CertificateModal
-        controller={controller}
+        controller={controller.certificate}
         description="View detailed information about your document certificate"
       />
     </>

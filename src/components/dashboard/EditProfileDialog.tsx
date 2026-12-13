@@ -5,16 +5,10 @@ import { Label } from "@/components/ui/label";
 import type { DashboardController } from '@/hooks/useDashboardData';
 
 const EditProfileDialog = ({ controller }: { controller: DashboardController }) => {
-  const {
-    editDialogOpen,
-    setEditDialogOpen,
-    editForm,
-    setEditForm,
-    handleEditProfile,
-  } = controller;
+  const { ui, actions } = controller;
 
   return (
-    <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+    <Dialog open={ui.editDialogOpen} onOpenChange={ui.setEditDialogOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Profile</DialogTitle>
@@ -27,8 +21,8 @@ const EditProfileDialog = ({ controller }: { controller: DashboardController }) 
               <Label htmlFor="full_name">Full Name</Label>
               <Input
                 id="full_name"
-                value={editForm.full_name}
-                onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
+                value={ui.editForm.full_name}
+                onChange={(e) => ui.setEditForm({ ...ui.editForm, full_name: e.target.value })}
                 placeholder="Enter your full name"
               />
             </div>
@@ -36,17 +30,17 @@ const EditProfileDialog = ({ controller }: { controller: DashboardController }) 
               <Label htmlFor="company">Company</Label>
               <Input
                 id="company"
-                value={editForm.company}
-                onChange={(e) => setEditForm({ ...editForm, company: e.target.value })}
+                value={ui.editForm.company}
+                onChange={(e) => ui.setEditForm({ ...ui.editForm, company: e.target.value })}
                 placeholder="Enter your company name"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+            <Button variant="outline" onClick={() => ui.setEditDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleEditProfile}>
+            <Button onClick={actions.handleEditProfile}>
               Save Changes
             </Button>
           </DialogFooter>
