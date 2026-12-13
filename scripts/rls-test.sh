@@ -15,14 +15,15 @@ cd "$(dirname "$0")/.."
 
 PORT="${RLS_TEST_PORT:-55432}"
 
-# Locate postgres binaries (Homebrew, PATH, or Linux distro layout).
+# Locate postgres binaries (Homebrew, PATH, or Linux distro layout — any
+# version: glob whatever is installed).
 if [ -z "${PG_BIN:-}" ]; then
   if command -v initdb >/dev/null 2>&1; then
     PG_BIN="$(dirname "$(command -v initdb)")"
   else
-    for candidate in /opt/homebrew/opt/postgresql@16/bin \
-                     /usr/lib/postgresql/16/bin \
-                     /usr/lib/postgresql/17/bin; do
+    for candidate in /opt/homebrew/opt/postgresql@*/bin \
+                     /usr/lib/postgresql/*/bin \
+                     /usr/local/pgsql/bin; do
       if [ -x "$candidate/initdb" ]; then PG_BIN="$candidate"; break; fi
     done
   fi
