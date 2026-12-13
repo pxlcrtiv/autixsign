@@ -106,7 +106,7 @@ serve(async (req) => {
 
     // Update signature fields with values
     if (signedFields && signedFields.length > 0) {
-      const fieldUpdates = signedFields.map((field: any) =>
+      const fieldUpdates = signedFields.map((field: { id: string; value: string | null }) =>
         supabaseClient
           .from("signature_fields")
           .update({ value: field.value })
@@ -228,7 +228,7 @@ serve(async (req) => {
       );
     }
 
-    const allSigned = allRecipients && allRecipients.length > 0 && allRecipients.every((r: any) => r.status === "signed");
+    const allSigned = allRecipients && allRecipients.length > 0 && allRecipients.every((r: { status: string }) => r.status === "signed");
 
     if (allSigned) {
       const now = new Date().toISOString();
@@ -327,10 +327,14 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error in complete-signature:", error);
+    const message =
+      typeof error === "object" && error !== null && "message" in error
+        ? error.message
+        : undefined;
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: message }),
       {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },

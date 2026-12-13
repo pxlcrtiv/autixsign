@@ -134,13 +134,26 @@ export function checkRequestSize(req: Request, maxSize: number = 5 * 1024 * 1024
 }
 
 /**
+ * Minimal structural type for the Supabase client surface used here.
+ * Defined locally so this shared module stays dependency-free for Deno.
+ */
+interface SupabaseAuthClient {
+  auth: {
+    getUser: (token: string) => Promise<{
+      data: { user: { id: string } | null };
+      error: { message: string } | null;
+    }>;
+  };
+}
+
+/**
  * Get user ID from request (if authenticated)
  *
  * @param req - Request object
  * @param supabase - Supabase client instance
  * @returns User ID or null
  */
-export async function getUserId(req: Request, supabase: any): Promise<string | null> {
+export async function getUserId(req: Request, supabase: SupabaseAuthClient): Promise<string | null> {
   try {
     const authHeader = req.headers.get('Authorization');
 

@@ -102,7 +102,7 @@ export interface AuditLog {
   action: string; // 'request_sent', 'document_viewed', 'document_signed', etc.
   entity_type: 'signature_request' | 'signature' | 'document' | 'recipient' | 'user';
   entity_id: string;
-  details: Record<string, any>;
+  details: Record<string, unknown>;
   ip_address?: string;
   user_agent?: string;
   created_at: string;
@@ -113,7 +113,7 @@ export interface Certificate {
   id: string;
   signature_id?: string;
   document_id?: string;
-  certificate_data: any; // The certificate content
+  certificate_data: string; // The certificate content
   hash_value: string;
   generated_at: string;
   expires_at: string;
@@ -151,7 +151,7 @@ export interface Notification {
   message: string;
   is_read: boolean;
   created_at: string;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 // UI component types
@@ -183,7 +183,7 @@ export interface AppConfig {
 export interface AppError {
   code: string;
   message: string;
-  details?: any;
+  details?: unknown;
   timestamp: string;
 }
 
@@ -221,10 +221,10 @@ export interface FormErrors {
 }
 
 // Action types for use in Redux-like patterns (if needed)
-export interface AppAction<T = any> {
+export interface AppAction<T = unknown> {
   type: string;
   payload?: T;
-  meta?: any;
+  meta?: unknown;
 }
 
 // State types

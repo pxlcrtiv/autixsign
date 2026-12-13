@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Progress } from "@/components/ui/progress";
 import { FileText, Upload as UploadIcon, CheckCircle, AlertCircle, PenTool, ArrowLeft, X, Eye } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { getErrorMessage } from "@/lib/errorHandler";
 
 interface FileWithPreview {
   file: File;
@@ -36,17 +37,20 @@ const Upload = () => {
   }, [user]);
 
   const checkUserLimits = async () => {
+    // Only invoked from the effect above, which already checks `user`.
+    if (!user) return;
+
     try {
       const { data: profile } = await supabase
         .from('profiles')
         .select('subscription_status')
-        .eq('user_id', user?.id)
+        .eq('user_id', user.id)
         .single();
 
       const { count } = await supabase
         .from('documents')
         .select('*', { count: 'exact', head: true })
-        .eq('user_id', user?.id);
+        .eq('user_id', user.id);
 
       setUserPlan(profile?.subscription_status || 'free');
       setUserDocCount(count || 0);
@@ -173,18 +177,11 @@ const Upload = () => {
         navigate('/dashboard');
       }, 2000);
 
-    } catch (err: any) {
-      setError(err.message || 'Failed to upload documents');
+    } catch (err) {
+      setError(getErrorMessage(err) || 'Failed to upload documents');
     } finally {
       setUploading(false);
     }
-  };
-
-  const resetForm = () => {
-    setFiles([]);
-    setError(null);
-    setSuccess(false);
-    setUploadProgress(0);
   };
 
   if (success) {

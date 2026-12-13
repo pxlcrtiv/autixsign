@@ -203,10 +203,14 @@ const handler = async (req: Request) => {
       JSON.stringify({ error: 'Not found' }),
       { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in test-redis function:', error);
+    const message =
+      typeof error === 'object' && error !== null && 'message' in error
+        ? error.message
+        : undefined;
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: message }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

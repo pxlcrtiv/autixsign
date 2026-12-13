@@ -26,7 +26,7 @@ class RateLimiter {
     config: RateLimitConfig = this.defaultConfig
   ): Promise<{ allowed: boolean; resetTime?: number; message?: string }> {
     const now = Date.now();
-    let state = this.limits.get(key);
+    const state = this.limits.get(key);
 
     // If no existing state, create a new one
     if (!state) {

@@ -9,12 +9,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/errorHandler";
+import type { Database } from "@/integrations/supabase/types";
 import { ArrowLeft, Plus, FileText, Trash2 } from "lucide-react";
+
+type DocumentTemplateRow = Database['public']['Tables']['document_templates']['Row'];
 
 export default function Templates() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const [templates, setTemplates] = useState<any[]>([]);
+  const [templates, setTemplates] = useState<DocumentTemplateRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [name, setName] = useState("");
@@ -55,7 +59,7 @@ export default function Templates() {
       const { data, error } = await supabase
         .from("document_templates")
         .insert({
-          user_id: user?.id,
+          user_id: user?.id ?? "",
           name,
           description,
           fields: [],
@@ -70,9 +74,9 @@ export default function Templates() {
       setDialogOpen(false);
       setName("");
       setDescription("");
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error creating template:", error);
-      toast.error(error.message || "Failed to create template");
+      toast.error(getErrorMessage(error) || "Failed to create template");
     } finally {
       setCreating(false);
     }
@@ -91,7 +95,7 @@ export default function Templates() {
 
       toast.success("Template deleted");
       setTemplates(templates.filter((t) => t.id !== id));
-    } catch (error: any) {
+    } catch (error) {
       console.error("Error deleting template:", error);
       toast.error("Failed to delete template");
     }

@@ -2,6 +2,12 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import * as crypto from 'https://deno.land/std@0.168.0/node/crypto.ts';
 import { EnhancedCertificate } from './enhanced-certificate.ts';
+import type {
+  CertificatePayload,
+  CertificateVerificationResult,
+  EnhancedCertificateResult,
+  EnhancedDocumentCertificateResult,
+} from './enhanced-certificate.ts';
 import { checkRateLimit, getClientIP, sendRateLimitResponse } from '../_shared/rateLimiter.ts';
 
 const corsHeaders = {
@@ -39,8 +45,78 @@ function calculateExpirationDate(years = 5): string {
   return now.toISOString();
 }
 
+// Result shape for legacy (standard) signature certificates
+interface StandardCertificateResult {
+  success: boolean;
+  certificateId: string;
+  certificate: CertificatePayload;
+  hash: string;
+  version: string;
+}
+
+// Result shape for legacy (standard) document certificates
+interface StandardDocumentCertificateResult {
+  success: boolean;
+  certificateId: string;
+  certificate: CertificatePayload;
+  hash: string;
+  totalSigners: number;
+  version: string;
+}
+
+// Row shape used when reading from the signatures table
+interface SignatureRow {
+  id: string;
+  signer_name: string;
+  signer_email: string;
+  signed_at: string;
+  status: string;
+}
+
+// Row shape used when reading from the signature_recipients table
+interface RecipientRow {
+  email: string;
+  status: string;
+}
+
+// Row shape used when reading from the certificates table
+interface CertificateRow {
+  id: string;
+  certificate_data: CertificatePayload;
+  status: string;
+  generated_at: string;
+  expires_at: string;
+  hash_value: string;
+}
+
+// Summary of a stored certificate returned to API callers
+interface CertificateSummary {
+  certificateId: string;
+  certificate: CertificatePayload;
+  status: string;
+  generatedAt: string;
+  expiresAt: string;
+  hash: string;
+}
+
+interface CertificateListResult {
+  success: boolean;
+  certificates: CertificateSummary[];
+  total: number;
+}
+
+interface CertificateResult {
+  success: boolean;
+  certificate: CertificatePayload;
+  status: string;
+  generatedAt: string;
+  expiresAt: string;
+  hash: string;
+  type: string;
+}
+
 // Standard certificate for a signature - legacy support
-async function generateSignatureCertificate(signatureId: string): Promise<any> {
+async function generateSignatureCertificate(signatureId: string): Promise<StandardCertificateResult> {
   // Get signature data
   const { data: signature, error: signatureError } = await supabaseClient
     .from('signatures')
@@ -156,13 +232,13 @@ async function generateSignatureCertificate(signatureId: string): Promise<any> {
 }
 
 // Enhanced certificate for a signature
-async function generateEnhancedSignatureCert(signatureId: string): Promise<any> {
+async function generateEnhancedSignatureCert(signatureId: string): Promise<EnhancedCertificateResult> {
   const enhancedCert = new EnhancedCertificate();
   return enhancedCert.generateEnhancedSignatureCertificate(signatureId);
 }
 
 // Standard certificate for a document (all signatures) - legacy support
-async function generateDocumentCertificate(documentId: string): Promise<any> {
+async function generateDocumentCertificate(documentId: string): Promise<StandardDocumentCertificateResult> {
   // Get document data
   const { data: document, error: documentError } = await supabaseClient
     .from('documents')
@@ -224,12 +300,12 @@ async function generateDocumentCertificate(documentId: string): Promise<any> {
       completedAt: document.signature_requests.completed_at,
       status: document.signature_requests.status,
     },
-    signers: signatures.map((sig: any) => ({
+    signers: signatures.map((sig: SignatureRow) => ({
       id: sig.id,
       name: sig.signer_name,
       email: sig.signer_email,
       signedAt: sig.signed_at,
-      recipientStatus: recipients?.find((r: any) => r.email === sig.signer_email)?.status,
+      recipientStatus: recipients?.find((r: RecipientRow) => r.email === sig.signer_email)?.status,
     })),
     legalTimestamp: timestamp ? {
       timestamp: timestamp.timestamp,
@@ -244,7 +320,7 @@ async function generateDocumentCertificate(documentId: string): Promise<any> {
       platform: 'AutoSign',
       environment: Deno.env.get('NODE_ENV') || 'production',
       totalSigners: signatures.length,
-      completedSignatures: signatures.filter((sig: any) => sig.status === 'completed').length,
+      completedSignatures: signatures.filter((sig: SignatureRow) => sig.status === 'completed').length,
     },
   };
 
@@ -283,13 +359,13 @@ async function generateDocumentCertificate(documentId: string): Promise<any> {
 }
 
 // Enhanced certificate for a document
-async function generateEnhancedDocumentCert(documentId: string): Promise<any> {
+async function generateEnhancedDocumentCert(documentId: string): Promise<EnhancedDocumentCertificateResult> {
   const enhancedCert = new EnhancedCertificate();
   return enhancedCert.generateEnhancedDocumentCertificate(documentId);
 }
 
 // Standard certificate verification
-async function verifyCertificate(certificateId: string): Promise<any> {
+async function verifyCertificate(certificateId: string): Promise<CertificateVerificationResult> {
   // Get certificate from database
   const { data: certificate, error: certificateError } = await supabaseClient
     .from('certificates')
@@ -408,7 +484,7 @@ async function verifyCertificate(certificateId: string): Promise<any> {
 }
 
 // Get certificate by ID
-async function getCertificate(certificateId: string): Promise<any> {
+async function getCertificate(certificateId: string): Promise<CertificateResult> {
   const { data: certificate, error } = await supabaseClient
     .from('certificates')
     .select('*')
@@ -443,7 +519,7 @@ async function getCertificate(certificateId: string): Promise<any> {
 }
 
 // Get certificates for a document
-async function getDocumentCertificates(documentId: string): Promise<any> {
+async function getDocumentCertificates(documentId: string): Promise<CertificateListResult> {
   const { data: certificates, error } = await supabaseClient
     .from('certificates')
     .select('*')
@@ -456,7 +532,7 @@ async function getDocumentCertificates(documentId: string): Promise<any> {
 
   return {
     success: true,
-    certificates: certificates.map((cert: any) => ({
+    certificates: certificates.map((cert: CertificateRow) => ({
       certificateId: cert.id,
       certificate: cert.certificate_data,
       status: cert.status,
@@ -469,7 +545,7 @@ async function getDocumentCertificates(documentId: string): Promise<any> {
 }
 
 // Get certificates for a signature
-async function getSignatureCertificates(signatureId: string): Promise<any> {
+async function getSignatureCertificates(signatureId: string): Promise<CertificateListResult> {
   const { data: certificates, error } = await supabaseClient
     .from('certificates')
     .select('*')
@@ -482,7 +558,7 @@ async function getSignatureCertificates(signatureId: string): Promise<any> {
 
   return {
     success: true,
-    certificates: certificates.map((cert: any) => ({
+    certificates: certificates.map((cert: CertificateRow) => ({
       certificateId: cert.id,
       certificate: cert.certificate_data,
       status: cert.status,
@@ -825,10 +901,14 @@ async function handler(req: Request): Promise<Response> {
           { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
     }
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error in generate-certificate:', error);
+    const message =
+      typeof error === 'object' && error !== null && 'message' in error
+        ? error.message
+        : undefined;
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: message }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

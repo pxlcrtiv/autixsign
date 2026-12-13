@@ -169,7 +169,7 @@ export const checkColorContrast = (
     const g = parseInt(hex.substr(2, 2), 16) / 255;
     const b = parseInt(hex.substr(4, 2), 16) / 255;
 
-    const [R, G, B] = [r, g, b].map(c => {
+    const [R = 0, G = 0, B = 0] = [r, g, b].map(c => {
       return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     });
 
@@ -235,7 +235,8 @@ export const getAccessibleName = (element: HTMLElement): string => {
  */
 export const validateFormFieldAccessibility = (element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): boolean => {
   // Check for label
-  const hasLabel = element.labels.length > 0;
+  const labels = element.labels;
+  const hasLabel = labels !== null && labels.length > 0;
   const hasAriaLabel = element.hasAttribute('aria-label');
   const hasAriaLabelledby = element.hasAttribute('aria-labelledby');
 
@@ -246,7 +247,7 @@ export const validateFormFieldAccessibility = (element: HTMLInputElement | HTMLS
 
   // Check for required indicator
   if (element.required) {
-    const label = element.labels[0];
+    const label = element.labels?.[0];
     if (label && !label.textContent?.includes('*')) {
       console.warn('Required field is missing a visual indicator:', element);
     }

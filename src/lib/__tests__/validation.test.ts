@@ -321,9 +321,9 @@ describe('Validation Module', () => {
     });
 
     it('should handle non-string input', () => {
-      expect(safeString(123 as any)).toBe('');
-      expect(safeString(null as any)).toBe('');
-      expect(safeString(undefined as any)).toBe('');
+      expect(safeString(123)).toBe('');
+      expect(safeString(null)).toBe('');
+      expect(safeString(undefined)).toBe('');
     });
   });
 });

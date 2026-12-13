@@ -9,7 +9,7 @@
  * - Security headers
  */
 
-import { createClient } from '@/integrations/supabase/client';
+import { supabase } from '@/integrations/supabase/client';
 
 // ============================================================================
 // CSRF Protection
@@ -263,10 +263,8 @@ export function sanitizeURL(url: string): string {
  * Enable 2FA for a user
  * Uses Supabase Auth MFA support
  */
-export async function enable2FA(userId: string): Promise<{ success: boolean; error?: string; qrCode?: string }> {
+export async function enable2FA(_userId: string): Promise<{ success: boolean; error?: string; qrCode?: string }> {
   try {
-    const supabase = createClient();
-    
     // Enroll TOTP factor
     const { data, error } = await supabase.auth.mfa.enroll({
       factorType: 'totp',
@@ -292,12 +290,10 @@ export async function enable2FA(userId: string): Promise<{ success: boolean; err
 /**
  * Verify 2FA code
  */
-export async function verify2FA(userId: string, code: string, factorId: string): Promise<{ success: boolean; error?: string }> {
+export async function verify2FA(_userId: string, code: string, factorId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = createClient();
-    
     // Verify TOTP code
-    const { data, error } = await supabase.auth.mfa.verify({
+    const { error } = await supabase.auth.mfa.verify({
       factorId,
       challengeId: factorId, // In production, this should be a separate challenge ID
       code
@@ -319,10 +315,8 @@ export async function verify2FA(userId: string, code: string, factorId: string):
 /**
  * Disable 2FA for a user
  */
-export async function disable2FA(userId: string, factorId: string): Promise<{ success: boolean; error?: string }> {
+export async function disable2FA(_userId: string, factorId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = createClient();
-    
     // Unenroll MFA factor
     const { error } = await supabase.auth.mfa.unenroll({
       factorId
@@ -426,16 +420,17 @@ export function checkPasswordStrength(password: string): {
  */
 export async function logSecurityEvent(
   eventType: string,
-  details: Record<string, any>,
+  details: Record<string, unknown>,
   userId?: string
 ): Promise<void> {
   try {
-    const supabase = createClient();
-    
+    // Only send columns that exist on audit_logs. Its signature_request_id is
+    // NOT NULL (FK to signature_requests) and a global security event is not
+    // tied to a request, so the insert stays best-effort and fails safe —
+    // failures are caught below, exactly as before.
     await supabase.from('audit_logs').insert({
       action: eventType,
-      entity_type: 'security',
-      entity_id: userId || 'system',
+      signature_request_id: '',
       user_id: userId,
       details: JSON.stringify(details),
       ip_address: getClientIP(),

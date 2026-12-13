@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useEffect, ReactNode } from 'react';
 import { 
-  monitoringService, 
   trackEvent, 
   trackPageView, 
   captureUserInteraction,
@@ -8,10 +7,10 @@ import {
 } from '../lib/monitoring';
 
 interface AnalyticsContextType {
-  trackEvent: (name: string, properties?: Record<string, any>) => void;
+  trackEvent: (name: string, properties?: Record<string, unknown>) => void;
   trackPageView: (pageName: string) => void;
-  captureUserInteraction: (element: string, action: string, context?: any) => void;
-  captureFormSubmission: (formName: string, success: boolean, context?: any) => void;
+  captureUserInteraction: (element: string, action: string, context?: unknown) => void;
+  captureFormSubmission: (formName: string, success: boolean, context?: unknown) => void;
 }
 
 const AnalyticsContext = createContext<AnalyticsContextType | undefined>(undefined);

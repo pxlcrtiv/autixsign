@@ -1,19 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase } from './supabase';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { CheckCircle, CreditCard, Clock, Star, Users, FileText, Download, Zap, Shield, RotateCcw, RotateCcwIcon, X } from "lucide-react";
+import { CheckCircle, CreditCard, FileText, Download, RotateCcw, X } from "lucide-react";
 import { useToast } from '@/hooks/use-toast';
-import { paystackService } from '@/services/paystack';
+import { getErrorMessage } from '@/lib/errorHandler';
+import { paystackService, type PaystackCallbackResponse } from '@/services/paystack';
 import { Link } from 'react-router-dom';
 
 interface SubscriptionPlan {
   id: string;
   name: string;
-  description: string;
+  description: string | null;
   price: number; // Price in naira
   billing_period: 'monthly' | 'annual';
   document_limit: number;
@@ -27,7 +28,7 @@ interface PaymentTransaction {
   currency: string;
   status: 'pending' | 'completed' | 'failed' | 'refunded';
   created_at: string;
-  subscription_plan_id?: string;
+  subscription_plan_id: string | null;
 }
 
 interface UserSubscription {
@@ -84,7 +85,7 @@ const SubscriptionManagement = () => {
       if (transactionsError) throw transactionsError;
 
       // Fetch user's subscription status and details
-      const { data: profile, error: profileError } = await supabase
+      const { data: profile } = await supabase
         .from('profiles')
         .select('subscription_status')
         .eq('id', user.id)
@@ -92,7 +93,7 @@ const SubscriptionManagement = () => {
 
       // Fetch user's subscription details (if available)
       // In this implementation, we'll use profile data until we have dedicated subscription records
-      const { data: subscriptionData, error: subscriptionError } = await supabase
+      const { data: subscriptionData } = await supabase
         .from('payment_transactions')
         .select('*, subscription_plans(*)')
         .eq('user_id', user.id)
@@ -107,9 +108,9 @@ const SubscriptionManagement = () => {
       if (subscriptionData && subscriptionData.length > 0) {
         // Create a virtual subscription object based on the last transaction
         const lastTransaction = subscriptionData[0];
-        const plan = lastTransaction.subscription_plans;
+        const plan = lastTransaction?.subscription_plans;
         
-        if (plan) {
+        if (lastTransaction && plan) {
           // Calculate end period (30 days for monthly, 365 for annual)
           const startDate = new Date(lastTransaction.created_at);
           const daysToAdd = plan.billing_period === 'annual' ? 365 : 30;
@@ -130,10 +131,10 @@ const SubscriptionManagement = () => {
           });
         }
       }
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Error loading subscription data",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive"
       });
     } finally {
@@ -158,7 +159,7 @@ const SubscriptionManagement = () => {
       
       // Prepare payment data
       const paymentData = {
-        email: user.email,
+        email: user.email ?? '',
         amount: plan.price * 100, // Convert to kobo
         reference: reference,
         plan: plan.id,
@@ -169,7 +170,7 @@ const SubscriptionManagement = () => {
           email: user.email,
           billing_period: plan.billing_period
         },
-        callback: async (response: any) => {
+        callback: async (response: PaystackCallbackResponse) => {
           // Payment successful - show success message
           toast({
             title: "Payment successful!",
@@ -192,10 +193,10 @@ const SubscriptionManagement = () => {
 
       // Initialize payment with Paystack
       paystackService.initializePayment(paymentData);
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Payment error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive"
       });
       setProcessingPayment(null);
@@ -231,10 +232,10 @@ const SubscriptionManagement = () => {
           status: 'cancelled'
         });
       }
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Error cancelling subscription",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive"
       });
     } finally {
@@ -256,10 +257,10 @@ const SubscriptionManagement = () => {
         description: "Please select a plan to reactivate your subscription"
       });
       // In a real app, we'd redirect to billing/plan selection
-    } catch (error: any) {
+    } catch (error) {
       toast({
         title: "Error reactivating subscription",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive"
       });
     }

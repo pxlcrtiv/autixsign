@@ -1,13 +1,26 @@
 // Production-ready logging utility
 
+type LogContext = unknown;
+
 interface LogEntry {
   timestamp: string;
   level: 'debug' | 'info' | 'warn' | 'error';
   message: string;
-  context?: any;
+  context?: LogContext;
   userId?: string;
   sessionId?: string;
 }
+
+// Minimal shape of anything that can be logged as an error.
+interface ErrorLike {
+  stack?: unknown;
+  code?: unknown;
+}
+
+const asErrorLike = (value: unknown): ErrorLike | undefined =>
+  value !== null && (typeof value === 'object' || typeof value === 'function')
+    ? (value as ErrorLike)
+    : undefined;
 
 class Logger {
   private static instance: Logger;
@@ -36,7 +49,7 @@ class Logger {
     });
   }
   
-  private log(level: LogEntry['level'], message: string, context?: any): void {
+  private log(level: LogEntry['level'], message: string, context?: LogContext): void {
     const logEntry: LogEntry = {
       timestamp: new Date().toISOString(),
       level,
@@ -70,23 +83,25 @@ class Logger {
     }
   }
   
-  debug(message: string, context?: any): void {
+  debug(message: string, context?: LogContext): void {
     this.log('debug', message, context);
   }
   
-  info(message: string, context?: any): void {
+  info(message: string, context?: LogContext): void {
     this.log('info', message, context);
   }
   
-  warn(message: string, context?: any): void {
+  warn(message: string, context?: LogContext): void {
     this.log('warn', message, context);
   }
   
-  error(message: string, error?: any, context?: any): void {
+  error(message: string, error?: unknown, context?: LogContext): void {
+    const errorLike = asErrorLike(error);
     const contextWithStack = {
-      ...context,
-      ...(error && error.stack ? { stack: error.stack } : {}),
-      ...(error && error.code ? { code: error.code } : {}),
+      // Cast keeps the runtime spread identical for any logged value.
+      ...(context as Record<string, unknown> | undefined),
+      ...(errorLike && errorLike.stack ? { stack: errorLike.stack } : {}),
+      ...(errorLike && errorLike.code ? { code: errorLike.code } : {}),
     };
     
     this.log('error', message, contextWithStack);
@@ -96,10 +111,10 @@ class Logger {
 export const logger = Logger.getInstance();
 
 // Additional logging utilities
-export const logError = (error: Error, context?: any) => {
+export const logError = (error: Error, context?: LogContext) => {
   logger.error(error.message, error, context);
 };
 
-export const logEvent = (event: string, data?: any) => {
+export const logEvent = (event: string, data?: LogContext) => {
   logger.info(event, data);
 };
