@@ -12,13 +12,6 @@ vi.mock('@/integrations/supabase/client', () => ({
     from: vi.fn(() => {
       throw new Error('SigningPage must use token RPCs, not direct table access');
     }),
-    storage: {
-      from: vi.fn(() => ({
-        createSignedUrl: vi
-          .fn()
-          .mockResolvedValue({ data: { signedUrl: '' }, error: null }),
-      })),
-    },
     functions: {
       invoke: vi.fn().mockResolvedValue({ data: {}, error: null }),
     },
