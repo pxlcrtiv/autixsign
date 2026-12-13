@@ -37,6 +37,25 @@ Single source of context for this repository. This file replaces the old pile of
 
 GitHub issues in this repo (`gh issue list`). Outstanding work from the Nov 2026 code review lives in issues **#17–#26**, wired with blocking dependencies. All are labelled `ready-for-agent`.
 
+## Feature status (reconciled against the code, Dec 2026)
+
+**Works today** — covered by this repo's tests/CI:
+
+- Upload → send → sign via token link → complete, including per-request watermarks (#20), completion emails to every party (#21), audit logs, certificates, templates
+- Expiration reminders: nudge policy unit-tested and scheduled daily via pg_cron (#22 — needs the one-time Vault seed documented in its migration)
+- RLS hardening + token-validated signing RPCs (#17), shared edge-function CORS (#18) and one framework/auth preamble (#19)
+- Paystack billing and subscriptions; admin dashboards (users, documents, analytics, audit trail); user dashboard with filters, certificates, preview
+- 171 unit tests + the RLS harness run in CI on every PR
+
+**Deferred — deliberately not wired, tracked with reasons:**
+
+- Completion PDF assembly — `process-pdf` has zero callers (#33)
+- Agreement-intelligence library has no UI (#37)
+- Audit-trail PDF and `get-latest-signing-token` have zero callers (#41)
+- Anonymous signer document preview falls back to "not available" (#42)
+- Post-split refactors: fat controllers, hook tests, shared CertificateModal (#39)
+- Playwright e2e specs exist but are not runnable (no config/dependency, needs live credentials)
+
 ## Decisions
 
 - **ADR-0001** — password floor: the signup gate and the strength meter derive from one `PASSWORD_POLICY` constant (`src/lib/policy.ts`).
